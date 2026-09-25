@@ -11,7 +11,7 @@ describe("beta ops config", () => {
   it("uses production beta defaults for reading limits", () => {
     expect(getBetaOpsConfig({})).toEqual({
       userDailyLimit: 10,
-      anonymousDailyLimit: 3,
+      anonymousDailyLimit: 5,
       ipMinuteLimit: 6,
     });
   });
@@ -19,7 +19,7 @@ describe("beta ops config", () => {
   it("uses separate encyclopedia limits with the shared burst guard", () => {
     expect(getEncyclopediaQuotaConfig({})).toEqual({
       userDailyLimit: 20,
-      anonymousDailyLimit: 1,
+      anonymousDailyLimit: 7,
       ipMinuteLimit: 6,
     });
   });

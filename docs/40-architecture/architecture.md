@@ -214,7 +214,7 @@ P2.2 RFC 当前推荐：如果未来开启服务端连续性，优先设计 `thr
 1. 用户输入问题、选择 Agent Profile、选择牌阵，并选择线上抽牌或线下实体牌录入
 2. 前端完成线上随机抽牌，或按牌阵位置录入线下实体牌与正逆位
 3. 前端提交 `question + spreadId + drawnCards + draw_source + agent_profile + phase + prior_session_capsule?`
-4. Route 进行访问主体解析、请求大小 / schema 校验与次数/IP 突发 quota 消费；`initial` 预占一次完整解读日额度，已通过服务端 snapshot 校验的 `final` 不重复扣减日额度但仍计入共享 IP 分钟防刷；未登录访客可按 IP hash 每日完成 3 次完整解读，已登录用户仍需通过 `beta_testers` 白名单；非白名单、普通 tester 访问 admin 或超限时直接返回结构化错误，不进入 provider
+4. Route 进行访问主体解析、请求大小 / schema 校验与次数/IP 突发 quota 消费；`initial` 预占一次完整解读日额度，已通过服务端 snapshot 校验的 `final` 不重复扣减日额度但仍计入共享 IP 分钟防刷；未登录访客可按 IP hash 每日完成 5 次完整解读，已登录用户仍需通过 `beta_testers` 白名单；非白名单、普通 tester 访问 admin 或超限时直接返回结构化错误，不进入 provider
 5. Service 委托最小 LangGraph，图节点依次执行分类、权威上下文组装、final 验证、意图摩擦分析、受控 agent decider / tool executor loop、generation policy、provider draft、结构化组装、生成内容验证、输入安全复核、citation finalizer、thread memory 写入与最终 schema 校验
    当前 graph 会在 provider draft 之后先执行一层 contract validation，防止 provider 越权改牌、乱序输出或返回不符合 phase/profile 的 follow-up 数量。
 6. 若意图摩擦遇生死危机、紧急健康或操控类请求，图节点抛出 `ReadingServiceError(403 safety_intercept)` 并直接断开生成链路
@@ -258,7 +258,7 @@ P2.2 RFC 当前推荐：如果未来开启服务端连续性，优先设计 `thr
   不是长期画像、LangGraph checkpoint 或跨 thread personalization
 - 线下塔罗模式不得新建第二套解读链路；它只能作为 `drawnCards[]` 输入来源进入同一 `POST /api/reading` contract
 - 新增 provider、扩展 LangGraph 节点或引入更复杂 graph 能力时，应复用现有 service 边界，而不是从 route 重新起一套流程
-- 第一轮内测期间，`/api/reading` 允许未登录访客按 IP hash 每日完成 3 次完整解读，`/api/encyclopedia/query` 允许每日体验一次；已登录访问必须要求 `beta_testers` 白名单，Cloudflare Access 只能作为站点门禁，不能替代应用内 quota
+- 第一轮内测期间，`/api/reading` 允许未登录访客按 IP hash 每日完成 5 次完整解读，`/api/encyclopedia/query` 允许每日体验 7 次；已登录访问必须要求 `beta_testers` 白名单，Cloudflare Access 只能作为站点门禁，不能替代应用内 quota
 - `SUPABASE_URL`、`SUPABASE_SERVICE_ROLE_KEY` 与 `AETHERTAROT_LLM_API_KEY` 只能在服务端读取，不得使用 `NEXT_PUBLIC_` 前缀；错误响应不得返回 env 值或完整密钥
 - 事件统计窗口、每日次数与全站 token 上限均按 `Asia/Shanghai` 自然日计算；百科事件不得持久化原始用户提问
 

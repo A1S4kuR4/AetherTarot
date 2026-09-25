@@ -40,18 +40,20 @@ Auth.js 登录、登出与 `/auth/callback` 不会回到内部地址或 localhos
 
 ## 2. 访问与配额规则
 
-`POST /api/reading` 允许未登录访客按 IP hash 每日完成 3 次完整解读，
-`POST /api/encyclopedia/query` 允许每日体验一次；已登录用户仍要求 Auth.js Credentials
+`POST /api/reading` 允许未登录访客按 IP hash 每日完成 5 次完整解读，
+`POST /api/encyclopedia/query` 允许每日体验 7 次；已登录用户仍要求 Auth.js Credentials
 登录且处于 `beta_testers` 白名单。其他账号级能力仍要求登录。
 
 | 规则 | 默认值 | 说明 |
 | --- | ---: | --- |
 | Reading 每用户每日完整解读次数 | `10` | 按认证 `user_id` 统计；initial 预占，合法 final 不重复计次 |
-| Reading 未登录每日完整解读次数 | `3` | 按 salted IP hash 统计；initial 预占，合法 final 不重复计次 |
+| Reading 未登录每日完整解读次数 | `5` | 按 salted IP hash 统计；initial 预占，合法 final 不重复计次 |
 | Encyclopedia 每用户每日次数 | `20` | 与 reading 分开统计 |
-| Encyclopedia 未登录每日次数 | `1` | 按 salted IP hash 统计 |
+| Encyclopedia 未登录每日次数 | `7` | 按 salted IP hash 统计 |
 | IP 突发防刷 | `6` 次/分钟 | reading 与 encyclopedia 共享；独立于访客 IP 日额度 |
 | 全站 LLM token 上限 | `1000000`/日 | reading 与 encyclopedia 共享 |
+
+2026-09-25 将线上游客 reading 额度从 `3` 次放宽至 `5` 次、encyclopedia 从已配置的 `5` 次放宽至 `7` 次；共享 IP 分钟防刷和全站 token 上限维持原值。
 
 日窗口统一使用 `Asia/Shanghai` 自然日，从北京时间 `00:00:00` 到下一日
 `00:00:00`。日额度拒绝响应中的恢复时间必须计算到下一次北京时间午夜。
@@ -115,7 +117,7 @@ session。旧 Supabase Auth / magic-link 说明仅保留在历史故障文档中
 暴露；如需调整，修改代码后重新部署。
 
 此模式不影响静态百科浏览。启用 LLM 的卡牌分析或百科问答仍必须通过有效内测账号，
-或使用未登录访客每日一次体验额度，并继续受个人/访客次数、共享 IP 突发限制和全站每日
+或使用未登录访客每日 7 次体验额度，并继续受个人/访客次数、共享 IP 突发限制和全站每日
 token 上限约束。若浏览器存在无效或非白名单登录态，服务端返回登录/白名单错误，不降级为
 未登录访客额度。
 
@@ -196,9 +198,9 @@ AETHERTAROT_LLM_MAX_QUEUE=16
 AETHERTAROT_LLM_QUEUE_TIMEOUT_MS=15000
 
 AETHERTAROT_READING_DAILY_LIMIT_PER_USER=10
-AETHERTAROT_READING_DAILY_LIMIT_PER_ANONYMOUS_IP=3
+AETHERTAROT_READING_DAILY_LIMIT_PER_ANONYMOUS_IP=5
 AETHERTAROT_ENCYCLOPEDIA_DAILY_LIMIT_PER_USER=20
-AETHERTAROT_ENCYCLOPEDIA_DAILY_LIMIT_PER_ANONYMOUS_IP=1
+AETHERTAROT_ENCYCLOPEDIA_DAILY_LIMIT_PER_ANONYMOUS_IP=7
 AETHERTAROT_LLM_IP_LIMIT_PER_MINUTE=6
 AETHERTAROT_LLM_DAILY_TOKEN_LIMIT=1000000
 AETHERTAROT_IP_HASH_SALT=

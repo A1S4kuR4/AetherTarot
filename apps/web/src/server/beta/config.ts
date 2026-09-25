@@ -73,7 +73,7 @@ export function getBetaOpsConfig(
     anonymousDailyLimit: parsePositiveInteger({
       env,
       name: "AETHERTAROT_READING_DAILY_LIMIT_PER_ANONYMOUS_IP",
-      fallback: 3,
+      fallback: 5,
     }),
     ipMinuteLimit: parsePositiveInteger({
       env,
@@ -95,7 +95,7 @@ export function getEncyclopediaQuotaConfig(
     anonymousDailyLimit: parsePositiveInteger({
       env,
       name: "AETHERTAROT_ENCYCLOPEDIA_DAILY_LIMIT_PER_ANONYMOUS_IP",
-      fallback: 1,
+      fallback: 7,
     }),
     ipMinuteLimit: parsePositiveInteger({
       env,

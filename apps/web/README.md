@@ -38,8 +38,8 @@
 - 这是因为当前项目基于 Next.js 16，`middleware` 已更名为 `proxy`
 - Auth.js Credentials provider 需要 `AUTH_SECRET`；生产还必须设置正确的 `AUTH_URL`
 - Supabase DB-only 访问需要服务端 `SUPABASE_URL` 与 `SUPABASE_SERVICE_ROLE_KEY`；不要配置或依赖 `NEXT_PUBLIC_SUPABASE_*`
-- `/api/reading` 允许未登录访客按 IP hash 每日完成 3 次完整解读；initial 预占一次日额度，合法 final 只继续受共享 IP 分钟防刷与全站 Token 预算约束，不重复扣减日额度
-- `/api/encyclopedia/query` 允许未登录访客按 IP hash 每日体验一次；已登录用户仍要求 Credentials session、`beta_testers` 白名单和 Supabase quota / telemetry RPC
+- `/api/reading` 允许未登录访客按 IP hash 每日完成 5 次完整解读；initial 预占一次日额度，合法 final 只继续受共享 IP 分钟防刷与全站 Token 预算约束，不重复扣减日额度
+- `/api/encyclopedia/query` 允许未登录访客按 IP hash 每日体验 7 次；已登录用户仍要求 Credentials session、`beta_testers` 白名单和 Supabase quota / telemetry RPC
 - `/api/reading-feedback` 对游客开放，但只接受同一登录主体或同一 salted IP hash 已完成的 reading；反馈标签固定为“有帮助、太模板、太迎合、没回答问题”，同一主体对同一 reading 幂等
 - 账号级历史接口与 `/admin` 继续要求 Credentials session 与 `beta_testers` 白名单
 - `growth_events` 只保存随机会话/归因/流程 ID、可选用户 ID、salted IP hash、清洗后的 UTM、落地路径和 referrer hostname；不保存完整 referrer、页面 query 或解读正文
