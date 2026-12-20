@@ -1,5 +1,7 @@
 "use client";
 
+import { useFirstVisible } from "@/lib/use-first-visible";
+import { trackGrowthReadingVisible } from "@/lib/growth-attribution";
 import { ChapterNumber } from "./ChapterNumber";
 
 interface CoreQuickRead {
@@ -10,6 +12,7 @@ interface CoreQuickRead {
 }
 
 interface CoreMessageProps {
+  completedReadingId: string | null;
   quickRead: CoreQuickRead;
   chapterLabel?: string;
 }
@@ -20,12 +23,13 @@ function firstSentence(value: string): string {
   return match?.[0] ?? normalized;
 }
 
-export function CoreMessage({ quickRead, chapterLabel }: CoreMessageProps) {
+export function CoreMessage({ quickRead, chapterLabel, completedReadingId }: CoreMessageProps) {
+  const paragraphRef = useFirstVisible<HTMLParagraphElement>(completedReadingId, trackGrowthReadingVisible);
   return (
     <section id="reading-quick" className="scroll-mt-32" aria-label="当下的关键启示">
       <ChapterNumber value={chapterLabel} />
       <h2 className="reading-section-title">当下的关键启示</h2>
-      <p className="manuscript-drop-cap mt-5 max-w-[38rem] font-serif text-[21px] leading-[1.65] text-ink md:text-[24px] md:leading-[1.6]">
+      <p ref={paragraphRef} className="manuscript-drop-cap mt-5 max-w-[38rem] font-serif text-[21px] leading-[1.65] text-ink md:text-[24px] md:leading-[1.6]">
         {quickRead.core}
       </p>
       <div className="mt-7 grid gap-4 border-t border-paper-border/70 pt-5 md:grid-cols-2 md:gap-8">

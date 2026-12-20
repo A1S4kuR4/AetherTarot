@@ -1,42 +1,50 @@
-import type { Metadata } from "next";
 import Link from "next/link";
+import { BRAND, BRAND_NAME } from "@/lib/brand";
+import { publicPageMetadata } from "@/lib/site-metadata";
+import { getPublicDisclosures } from "@/server/public-disclosures";
 
-export const metadata: Metadata = {
-  title: "使用与隐私说明 | AetherTarot",
-  description: "AetherTarot 免费内测期间的使用边界、数据处理方式与隐私说明。",
-};
+export const dynamic = "force-dynamic";
+export const metadata = publicPageMetadata("/privacy");
 
 const retentionItems = [
-  ["登录与解读运行记录", "通常保留 30 天"],
+  ["登录、解读与百科运行记录", "通常保留 30 天"],
   ["反馈与运营归因记录", "通常保留 90 天"],
   ["登录用户保存的完整解读", "通常保留 365 天"],
-  ["未完成 Final 的临时服务端 snapshot", "通常保留至 7 天；完成后立即消费"],
+  ["等待追问的服务端临时记录", "通常最多 7 天，完成后不可重复使用"],
+  ["防止重复提交的请求记录", "通常保留至北京时间当日结束"],
   ["游客浏览器历史与手记", "保留在当前浏览器，直至你清除本站数据"],
   ["同一解读线程的摘要记忆", "通常保留 90 天"],
-  ["已结算 Token 与配额审计记录", "通常保留 7 天"],
+  ["已结算的模型用量与配额记录", "通常保留 7 天"],
 ] as const;
 
 export default function PrivacyPage() {
+  const { operator, aiDisclosure, privacyContact } = getPublicDisclosures();
   return (
-    <main className="mx-auto w-full max-w-[760px] px-6 pb-20 pt-12 sm:px-8 sm:pt-16">
-      <article className="font-sans text-text-body">
+    <div className="mx-auto w-full max-w-[760px] px-6 pb-20 pt-12 sm:px-8 sm:pt-16">
+      <article className="font-sans text-text-body [overflow-wrap:anywhere]">
         <header className="border-b border-paper-border pb-8">
           <h1 className="font-serif text-3xl font-semibold tracking-tight text-ink sm:text-4xl">
             使用与隐私说明
           </h1>
           <p className="mt-4 max-w-[68ch] text-sm leading-7 text-text-muted">
-            更新日期：2026 年 8 月 10 日。本说明适用于 AetherTarot 免费内测网站。
-            请在登录、提交问题或反馈前阅读；如果你不同意这些处理方式，请不要提交相关内容。
+            2026 年 12 月 20 日更新。本说明适用于 {BRAND_NAME} 免费内测网站。
+            请在登录、提交问题或反馈前阅读。如果你不同意这些处理方式，请不要提交相关内容。
           </p>
+          {operator && <p className="mt-2 text-sm text-text-muted">运营主体　{operator}</p>}
         </header>
 
         <div className="space-y-12 py-10 [&_h2]:font-serif [&_h2]:text-2xl [&_h2]:font-semibold [&_h2]:text-ink [&_p]:mt-4 [&_p]:leading-8">
           <section aria-labelledby="service-boundary">
             <h2 id="service-boundary">这是反思工具，不是确定性预言</h2>
             <p>
-              AetherTarot 用塔罗象征帮助你整理问题、观察假设并形成可验证的行动线索。
+              {BRAND_NAME} 用塔罗象征帮助你整理问题、观察假设并形成可验证的行动线索。
               解读不保证未来结果，也不替代医疗、心理、法律、财务或其他专业服务。
               涉及人身安全、健康或重大现实决定时，请优先依据现实证据并寻求合格支持。
+            </p>
+            <p>
+              「当下之镜」翻牌后的即时提示取自本地牌义，不会调用解读模型，也不会写入解读历史。
+              选择继续解读后，系统才会提交问题和牌面。未填写问题时，会使用一条关于当下状态的通用提问。
+              AI 生成的解读可能存在错误，请结合自己的处境判断。
             </p>
           </section>
 
@@ -45,13 +53,14 @@ export default function PrivacyPage() {
             <ul className="mt-5 list-disc space-y-3 pl-5 leading-7 marker:text-terracotta">
               <li>
                 <strong className="font-semibold text-ink">账号与安全信息：</strong>
-                登录邮箱、不可逆密码哈希、登录会话，以及用于防刷和安全审计的加盐 IP 哈希。
-                系统不保存明文密码或明文 IP。
+                登录邮箱、密码哈希、登录会话，以及用于防刷和安全审计的加盐 IP 哈希。
+                登录与用量记录不写入明文密码或明文 IP。
               </li>
               <li>
                 <strong className="font-semibold text-ink">解读信息：</strong>
                 你提交的问题、牌阵与抽牌结果、模型生成的解读、追问回答，以及你主动填写的手记。
-                登录用户的完整解读会用于历史回看；游客历史与手记只保存在当前浏览器的独立游客空间，不会自动导入登录账号。两阶段解读在等待追问期间会在服务端保存有期限的临时 snapshot；安全拦截不会消费它，方便你修改后重试，也不会把被拦截答案写入长期画像。
+                登录用户的完整解读会用于历史回看。游客历史与手记只保存在当前浏览器的独立游客空间，不会自动导入登录账号。
+                两阶段解读等待追问期间，服务端会临时保存初读，方便你提交补充信息。安全拦截不会把被拦截的答案写入长期画像。
               </li>
               <li>
                 <strong className="font-semibold text-ink">反馈信息：</strong>
@@ -60,8 +69,9 @@ export default function PrivacyPage() {
               </li>
               <li>
                 <strong className="font-semibold text-ink">运营与用量信息：</strong>
-                随机会话或流程标识、访问路径、清洗后的 UTM 参数、来源网站域名、请求状态、耗时与 Token 用量。
-                运营事件不保存完整访问 URL、完整来源地址、问题正文或解读正文。
+                我们记录访问、翻牌、查看提示、开始或完成解读、失败类别、查看结果、提交反馈，以及生成、下载或分享图片等事件。
+                这些记录包含随机访问或流程标识、入口、解读标识、访问路径、经筛选的推广参数与来源网站域名。
+                运行记录还包括请求状态、耗时与模型用量。增长事件不记录完整网址、问题原文、追问回答、解读正文、图片或报错原文。
               </li>
             </ul>
           </section>
@@ -78,9 +88,23 @@ export default function PrivacyPage() {
           <section aria-labelledby="model-processing">
             <h2 id="model-processing">模型与服务提供方</h2>
             <p>
-              生成解读或百科回答时，问题、牌阵、抽牌结果和完成生成所需的有限上下文会发送给模型服务提供方；
-              账号密码不会发送给模型。数据库与基础设施服务提供方会在提供托管、备份和安全能力所必需的范围内处理数据。
+              生成解读或百科回答时，系统会按需向模型服务提供方发送问题、牌阵、抽牌结果、追问回答和必要的上下文。
+              启用模型安全审查时，相关输入与生成内容也会交给审查服务处理。账号密码不会发送给模型。
+              数据库和基础设施服务提供方会在托管、备份与安全防护所需的范围内处理数据。
               请不要在问题、追问、反馈或手记中填写真实姓名、证件号码、联系方式、账号密码，或不必要的健康和财务隐私。
+            </p>
+            {aiDisclosure && <p>{aiDisclosure}</p>}
+          </section>
+
+          <section aria-labelledby="sharing">
+            <h2 id="sharing">保存和分享图片</h2>
+            <p>
+              分享图在当前浏览器生成。默认牌阵卡展示牌面、位置和主题，主题也可能透露你的处境。
+              选择解读摘要卡并确认后，图片还会包含问题和解读摘要。请在发送前核对预览。
+              图片带有 AI 生成提示，文件内另含服务名称和随机生成的导出编号。该编号不使用账号或解读标识。
+            </p>
+            <p>
+              保存的图片由你在设备上管理。使用系统分享时，所选应用会收到图片并按其规则处理。已发送的副本无法通过本站撤回。
             </p>
           </section>
 
@@ -95,16 +119,24 @@ export default function PrivacyPage() {
               ))}
             </dl>
             <p className="text-sm text-text-muted">
-              未提交问题草稿按身份分区：游客草稿保存在当前浏览器 localStorage，账号草稿只保存在当前标签页 sessionStorage，并在账号切换时清除；旧全局草稿不会自动导入。游客历史与最近一次 UTM 归因不由服务器清理任务删除。账号历史同步失败时，completed reading 会暂存在按账号隔离的浏览器待同步队列，成功同步后删除；它不会导入其他账号或作为长期画像。
-              UTM 归因在浏览器中最多保留 30 天。
+              提问页未提交的草稿按身份分区。游客草稿保存在当前浏览器，账号草稿只保存在当前标签页，切换账号时会清除。
+              最近一次推广来源在浏览器中最多保留 30 天。账号历史同步失败时，已完成的解读会暂存在按账号隔离的浏览器队列中，成功同步后删除。
+            </p>
+            <p className="text-sm text-text-muted">
+              尚未抽完的牌和未完成的实体牌录入只在当前页面保留。为恢复最近一次未完成的解读，当前标签页会按身份暂存已抽齐的牌阵、问题、初读、追问输入和请求标识。
+              完成或重新开始时删除暂存内容，超过 24 小时后再次访问时清理。共用设备上请留意本机保存的内容。
             </p>
           </section>
 
           <section aria-labelledby="your-controls">
             <h2 id="your-controls">你的选择与请求</h2>
             <p>
-              你可以不填写可选反馈备注、不授权内部质量回放，也可以在浏览器设置中清除 aethertarot.cn 的网站数据，从而删除本机游客历史、手记、问题草稿和账号待同步队列；这不会删除已经同步的账号服务端历史。账号服务端数据需按下述渠道请求删除。
-              如需查询、更正或删除服务器中与你有关的内测数据，请通过收到内测邀请的原渠道联系项目运营方，
+              你可以不填写反馈备注、不授权内部质量回放，也可以在浏览器设置中清除 {BRAND.domain} 的网站数据，
+              从而删除本机游客历史、手记、草稿和账号待同步队列。清除本站数据不会删除已同步的账号服务端历史。
+            </p>
+            <p>
+              如需查询、更正或删除服务器中与你有关的内测数据，
+              {privacyContact ? `请联系项目运营方（${privacyContact}）` : "请通过收到内测邀请的原渠道联系项目运营方"}，
               并提供登录邮箱或相关解读 ID 以便核验。游客数据仅以哈希标识关联，无法可靠核验归属时可能无法定位或单独删除。
             </p>
           </section>
@@ -127,6 +159,6 @@ export default function PrivacyPage() {
           </Link>
         </footer>
       </article>
-    </main>
+    </div>
   );
 }

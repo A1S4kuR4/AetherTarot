@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { getAllCards } from "@aethertarot/domain-tarot";
 import type { DrawnCard, TarotCard } from "@aethertarot/shared-types";
+import { useUnsavedWarning } from "@/lib/use-unsaved-warning";
 import { useReading } from "@/context/ReadingContext";
 import { cn } from "@/lib/utils";
 import LegacyIcon from "@/components/ui/LegacyIcon";
@@ -81,6 +82,7 @@ export default function OfflineDrawView() {
   const completedCount = selectedSpread
     ? selectedSpread.positions.filter((position) => inputsByPosition[position.id]?.cardId).length
     : 0;
+  useUnsavedWarning(completedCount > 0);
   const isComplete = Boolean(selectedSpread && completedCount === selectedSpread.positions.length);
 
   if (!selectedSpread || !activePosition || !question.trim()) {
@@ -205,6 +207,7 @@ export default function OfflineDrawView() {
             </div>
             <span className="self-start rounded-full border border-midnight-border-subtle bg-black/10 px-3 py-1.5 font-sans text-[11px] text-text-inverse-muted md:self-center">
               {completedCount} / {selectedSpread.positions.length} 已录入
+              {completedCount > 0 && <span className="mt-1 block text-xs text-text-muted">确认前刷新或离开会丢失已录入的牌。</span>}
             </span>
           </div>
 

@@ -159,6 +159,23 @@ describe("readings account history routes", () => {
     expect(deps.save).not.toHaveBeenCalled();
   });
 
+  it("rejects unfinished initial readings in both ordinary and migration writes", async () => {
+    const entry = buildEntry();
+    entry.reading.agent_profile = "standard";
+    entry.reading.requires_followup = true;
+    entry.reading.follow_up_questions = ["最近哪件事最困扰你？"];
+    const saveDeps = buildReadingsDeps();
+    const migrationDeps = buildMigrateDeps();
+    const save = await handleReadingsPost(buildRequest("/api/readings", entry), saveDeps);
+    const migrate = await handleMigratePost(
+      buildRequest("/api/readings/migrate", [entry]), migrationDeps,
+    );
+    expect(save.status).toBe(400);
+    expect(migrate.status).toBe(400);
+    expect(saveDeps.save).not.toHaveBeenCalled();
+    expect(migrationDeps.migrate).not.toHaveBeenCalled();
+  });
+
   it("canonicalizes legacy profiles before saving account history", async () => {
     const deps = buildReadingsDeps();
     const entry = buildEntry();

@@ -3,18 +3,18 @@
 import { m } from "motion/react";
 import NextLink from "next/link";
 
-export default function FinalGateSection() {
+export default function FinalGateSection({ icpNumber }: { icpNumber: string | null }) {
   return (
     <section
       id="final-gate"
-      className="flex min-h-[calc(100dvh-4rem)] w-full items-center px-6 py-14 sm:px-10 lg:h-full lg:min-h-0 lg:px-16 lg:py-10"
+      className="flex min-h-[calc(100dvh-4rem)] w-full flex-col px-6 pb-6 pt-14 sm:px-10 lg:h-full lg:min-h-0 lg:px-16 lg:pt-10"
     >
       <m.div
         initial={{ opacity: 0, y: 14 }}
         whileInView={{ opacity: 1, y: 0 }}
         viewport={{ once: true }}
         transition={{ duration: 0.55, ease: "easeOut" }}
-        className="mx-auto w-full max-w-[1120px]"
+        className="m-auto w-full max-w-[1120px]"
       >
         <span className="mb-3 block font-mono text-xs font-semibold tracking-[0.2em] text-terracotta">
           CHAPTER IV
@@ -27,7 +27,7 @@ export default function FinalGateSection() {
             <span className="mb-3 block font-mono text-xs tracking-[0.12em] text-terracotta">01 / INITIATE RITUAL</span>
             <h3 className="mb-4 font-serif text-3xl font-semibold leading-tight text-ink">开启崭新仪式</h3>
             <p className="font-serif text-lg leading-[1.9] text-text-body">
-              在这里，你的意志将化为指引。完成了理性辨析与发问准备后，在安静的氛围中，让 78 张牌重新排列出当下的共鸣。带着具体的困惑或开放的视角，开启一次完整的深读陪伴。
+              写下一个具体的问题，选择牌阵和塔罗师。可以在线抽牌，也可以录入手中的实体牌。选择日常或深度塔罗师，还能通过追问补充背景。
             </p>
             <NextLink
               href="/new"
@@ -41,7 +41,7 @@ export default function FinalGateSection() {
             <span className="mb-3 block font-mono text-xs tracking-[0.12em] text-terracotta">02 / MEMORY ARCHIVE</span>
             <h3 className="mb-3 font-serif text-2xl font-semibold leading-tight text-ink">回溯过往旅程</h3>
             <p className="font-serif text-base leading-[1.85] text-text-body">
-              在这面镜子前，你曾经的提问与觉察线索依然闪烁，随时等待重新审视与反思。
+              重读已经完成的解读，看看当时的想法发生了哪些变化。游客的记录只保存在当前浏览器里。
             </p>
             <NextLink
               href="/journey"
@@ -59,6 +59,24 @@ export default function FinalGateSection() {
           </div>
         </div>
       </m.div>
+      <footer className="mx-auto mt-12 flex w-full max-w-[1120px] flex-wrap items-center justify-center gap-x-6 border-t border-paper-border pt-3 font-sans text-sm text-text-muted sm:justify-between">
+        <NextLink
+          href="/privacy"
+          className="inline-flex min-h-11 items-center text-terracotta-ink hover:underline focus-visible:outline-2 focus-visible:outline-indigo-ink"
+        >
+          使用与隐私说明
+        </NextLink>
+        {icpNumber && (
+          <a
+            className="inline-flex min-h-11 items-center break-all hover:underline focus-visible:outline-2 focus-visible:outline-indigo-ink"
+            href="https://beian.miit.gov.cn/"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            {icpNumber}
+          </a>
+        )}
+      </footer>
     </section>
   );
 }

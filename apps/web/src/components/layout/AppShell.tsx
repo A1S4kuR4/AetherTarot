@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { AnimatePresence, m, LazyMotion, domAnimation } from "motion/react";
 import { usePathname } from "next/navigation";
 import Topbar from "@/components/layout/Topbar";
+import IntroCover from "@/components/home/IntroCover";
 import Sidebar from "@/components/layout/Sidebar";
 import { PageBurnTransitionOverlay } from "@/components/transition/PageBurnTransitionOverlay";
 import { PageBurnTransitionProvider } from "@/components/transition/PageBurnTransitionProvider";
@@ -19,12 +20,27 @@ export default function AppShell({
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
+  // Keep an open menu through the switch from the public cover to the
+  // identity-scoped reader. Navigating to another page still closes it.
+  const [menuPath, setMenuPath] = useState<string | null>(null);
+  if (menuPath !== null && menuPath !== pathname) setMenuPath(null);
+  const menu = {
+    open: menuPath === pathname,
+    toggle: () => setMenuPath((previous) => previous === pathname ? null : pathname),
+    close: () => setMenuPath(null),
+  };
 
   return (
-    <ReadingProvider>
+    <ReadingProvider
+      fallback={pathname === "/" ? (
+        <RouteShell pathname="/" menu={menu}>
+          <IntroCover />
+        </RouteShell>
+      ) : pathname === "/privacy" ? children : null}
+    >
       <GrowthAttributionTracker />
       <PageBurnTransitionProvider>
-        <RouteShell key={pathname} pathname={pathname}>
+        <RouteShell key={pathname} pathname={pathname} menu={menu}>
           {children}
         </RouteShell>
         <PageBurnTransitionOverlay />
@@ -36,11 +52,12 @@ export default function AppShell({
 function RouteShell({
   children,
   pathname,
+  menu,
 }: {
   children: React.ReactNode;
   pathname: string;
+  menu: { open: boolean; toggle: () => void; close: () => void };
 }) {
-  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [shouldReduceRouteMotion, setShouldReduceRouteMotion] = useState(false);
   const isMidnight = MIDNIGHT_ROUTES.includes(pathname);
 
@@ -71,12 +88,12 @@ function RouteShell({
     >
       <Topbar
         isMidnight={isMidnight}
-        isMobileMenuOpen={isMobileMenuOpen}
-        onMobileMenuToggle={() => setIsMobileMenuOpen((isOpen) => !isOpen)}
+        isMobileMenuOpen={menu.open}
+        onMobileMenuToggle={menu.toggle}
       />
       <Sidebar
-        isOpen={isMobileMenuOpen}
-        onClose={() => setIsMobileMenuOpen(false)}
+        isOpen={menu.open}
+        onClose={menu.close}
       />
 
       <LazyMotion features={domAnimation}>
@@ -84,7 +101,7 @@ function RouteShell({
           <AnimatePresence mode="wait">
             <m.div
               key={pathname}
-              initial={shouldReduceRouteMotion ? false : { opacity: 0 }}
+              initial={pathname === "/" || shouldReduceRouteMotion ? false : { opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={shouldReduceRouteMotion ? { opacity: 1 } : { opacity: 0 }}
               transition={shouldReduceRouteMotion ? { duration: 0 } : { duration: 0.25, ease: "easeOut" }}

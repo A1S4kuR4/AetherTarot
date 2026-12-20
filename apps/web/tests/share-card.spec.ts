@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { readFile } from "node:fs/promises";
 import type { StructuredReading } from "@aethertarot/shared-types";
 import { SHARE_SAFETY_NOTE_MAX_LENGTH } from "../src/components/share/constants";
 
@@ -228,7 +229,7 @@ async function startQuickReading(page: Page, reading: StructuredReading) {
   const revealButton = page.getByRole("button", { name: "翻开牌面", exact: true });
   await expect(revealButton).toBeEnabled({ timeout: 3000 });
   await revealButton.click();
-  await page.getByRole("button", { name: "开启深度解读" }).click();
+  await page.getByRole("button", { name: "继续看这张牌的 AI 解读" }).click();
   await expect(page).toHaveURL(/\/reading$/, { timeout: 10000 });
 }
 
@@ -297,8 +298,6 @@ test.describe("share card feature", () => {
 
   test("sober_check restricts sharing to minimal mode", async ({ page }) => {
     const reading = createMockReading({
-      agent_profile: "standard",
-      reading_phase: "final",
       sober_check: "这个决定是否涉及重大现实承诺？请用一句话说明。",
     });
     await startQuickReading(page, reading);
@@ -348,6 +347,59 @@ test.describe("share card feature", () => {
 
     expect(naturalWidth).toBe(1200);
     expect(naturalHeight).toBe(1800);
+    const noticeCount = await preview.evaluate(async (element) => {
+      const data = await fetch((element as HTMLImageElement).src).then((result) => result.text());
+      return data.split("iTXtAIGC").length - 1;
+    });
+    expect(noticeCount).toBe(1);
+  });
+
+  test("keeps a labelled summary when fonts fail, cancels without saving and falls back on share failure", async ({ page }) => {
+    await page.route("**/fonts/aether-serif/**", (route) => route.abort());
+    await page.addInitScript(() => {
+      let attempts = 0;
+      Object.defineProperties(navigator, {
+        canShare: { configurable: true, value: () => true },
+        share: {
+          configurable: true,
+          value: async (data: ShareData) => {
+            document.documentElement.dataset.systemShareText = data.text;
+            attempts += 1;
+            throw new DOMException("Dismissed", attempts === 1 ? "AbortError" : "NotAllowedError");
+          },
+        },
+      });
+    });
+    const reading = createMockReading({ synthesis: "这一句可以回头再看。".repeat(100) });
+    await startQuickReading(page, reading);
+    await page.getByRole("button", { name: "分享", exact: true }).click();
+    const dialog = page.getByRole("dialog", { name: "分享这张解读" });
+    await dialog.getByRole("button", { name: "解读摘要卡" }).click();
+    await dialog.getByRole("checkbox", { name: /我明白图片将包含/ }).check();
+    await expect(dialog.getByTestId("share-ai-notice")).toHaveText("解读由 AI 生成");
+    await expect(dialog.getByTestId("reading-share-summary")).toContainText("…");
+    await dialog.getByRole("button", { name: "生成图片" }).click();
+    const preview = dialog.getByAltText("分享卡预览");
+    await expect(preview).toBeVisible({ timeout: 25_000 });
+    const expected = await preview.evaluate(async (element) => {
+      const blob = await fetch((element as HTMLImageElement).src).then((result) => result.blob());
+      return Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", await blob.arrayBuffer())));
+    });
+    const share = dialog.getByRole("button", { name: "分享图片" });
+    let downloads = 0;
+    page.on("download", () => downloads++);
+    await share.click();
+    const message = await page.locator("html").getAttribute("data-system-share-text");
+    expect(message?.split("\n").at(-1)).toBe("https://aethertarot.cn/?utm_source=share&utm_medium=system");
+    expect(message).not.toContain(reading.question);
+    expect(message).not.toContain(reading.reading_id);
+    await expect(dialog.getByText(/图片已分享|图片已保存/)).toHaveCount(0);
+    const [download] = await Promise.all([page.waitForEvent("download"), share.click()]);
+    expect(downloads).toBe(1);
+    const bytes = await readFile(await download.path());
+    expect(bytes.includes("iTXtAIGC")).toBe(true);
+    expect(bytes.includes(reading.reading_id)).toBe(false);
+    expect(Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)))).toEqual(expected);
   });
 
   test("shows a live card preview before generation", async ({ page }) => {
@@ -363,6 +415,11 @@ test.describe("share card feature", () => {
     const card = dialog.locator('[data-testid="reading-share-card"]');
     await card.scrollIntoViewIfNeeded();
     await expect(card).toBeVisible();
+    const notice = card.getByTestId("share-ai-notice");
+    await expect(notice).toHaveText("主题由 AI 生成");
+    await expect(card).not.toContainText(reading.question);
+    await expect(card).not.toContainText(reading.synthesis);
+    expect(await notice.evaluate((el) => parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(30);
 
     const cardBox = await card.boundingBox();
     const viewport = page.viewportSize();

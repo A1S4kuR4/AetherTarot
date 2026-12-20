@@ -3,6 +3,7 @@
 import { motion, type Variants } from "motion/react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { beginGrowthReadingFlow } from "@/lib/growth-attribution";
 import { useReading } from "@/context/ReadingContext";
 import LegacyIcon from "@/components/ui/LegacyIcon";
 
@@ -39,6 +40,7 @@ export default function RitualLandingPage() {
   const handleStartDailyRitual = () => {
     const success = startDailyRitual(DAILY_RITUAL_QUESTION, DAILY_RITUAL_SPREAD_ID);
     if (success) {
+      beginGrowthReadingFlow();
       router.push("/ritual/draw");
     }
   };

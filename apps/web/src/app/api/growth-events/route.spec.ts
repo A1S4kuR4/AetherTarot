@@ -69,6 +69,33 @@ describe("growth event route", () => {
     })).toThrow();
   });
 
+  it("requires valid entry, sequence and reading associations, and rejects raw user data", () => {
+    const draw = {
+      ...BASE_EVENT, event_type: "quick_draw_flipped", entry_point: "home",
+      flow_step: 1, flow_id: "00000000-0000-4000-8000-000000000004",
+    };
+    expect(growthEventPayloadSchema.parse(draw)).toEqual(draw);
+    for (const change of [
+      { entry_point: "ritual" }, { entry_point: "unknown" }, { entry_point: null },
+      { flow_step: 0 }, { flow_id: null }, { reading_id: "history" },
+      { event_type: "reading_result_viewed" }, { event_type: "share_completed" },
+      { event_type: "page_view" }, { event_type: "unsupported" },
+      { referrer_host: "https://host/path" }, { landing_path: "/?question=x" },
+      { landing_path: "/private/123" }, { utm_content: "https://example.org" },
+      { question: "text" }, { answer: "text" }, { error: "stack trace" },
+    ]) {
+      expect(growthEventPayloadSchema.safeParse({ ...draw, ...change }).success).toBe(false);
+    }
+    for (const event_type of ["quick_analysis_viewed", "reading_started", "reading_failed",
+      "reading_quota_limited", "reading_safety_intercepted"]) {
+      expect(growthEventPayloadSchema.safeParse({ ...draw, event_type }).success).toBe(true);
+    }
+    for (const event_type of ["reading_completed", "reading_result_viewed", "feedback_submitted",
+      "share_image_generated", "share_downloaded", "share_completed"]) {
+      expect(growthEventPayloadSchema.safeParse({ ...draw, event_type, reading_id: "r-123" }).success).toBe(true);
+    }
+  });
+
   it("persists anonymous events with a hashed network subject", async () => {
     const persist = vi.fn(async () => "inserted" as const);
     const response = await handleGrowthEventPost(buildRequest(BASE_EVENT), {

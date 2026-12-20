@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import type {
   EncyclopediaQueryResponse,
   ReadingErrorPayload,
@@ -10,11 +10,27 @@ import LegacyIcon from "@/components/ui/LegacyIcon";
 import { cn } from "@/lib/utils";
 import { formatSourceLabel } from "@/lib/encyclopedia/wiki-content";
 
+function queryFailure(error: ReadingErrorPayload["error"] | null | undefined, retry: string | null) {
+  const details: unknown = error?.details;
+  const reason = details && typeof details === "object" && "reason" in details ? details.reason : null;
+  const raw = details && typeof details === "object" && "retry_after_seconds" in details
+    ? details.retry_after_seconds : Number(retry);
+  const retryAt = typeof raw === "number" && Number.isFinite(raw) && raw > 0 && raw <= 86400
+    ? Date.now() + raw * 1000 : null;
+  const code = error?.code;
+  const daily = reason === "user_daily" || code === "token_limit_exceeded" || code === "cost_limit_exceeded";
+  const message = daily ? "今天的百科问答额度已用完。额度恢复后可继续提问。"
+    : code === "rate_limited" ? "提问有些频繁，请稍后再试。"
+      : code === "invalid_request" ? "请检查问题内容后重新提交。"
+        : "百科问答暂时不可用，请稍后再试。";
+  return { status: "error" as const, error: message, retryAt };
+}
+
 type QueryState =
   | { status: "idle"; data?: undefined; error?: undefined }
   | { status: "loading"; data?: EncyclopediaQueryResponse; error?: undefined }
   | { status: "success"; data: EncyclopediaQueryResponse; error?: undefined }
-  | { status: "error"; data?: EncyclopediaQueryResponse; error: string }
+  | { status: "error"; data?: EncyclopediaQueryResponse; error: string; retryAt: number | null }
   | {
       status: "safety_intercept";
       data?: EncyclopediaQueryResponse;
@@ -43,6 +59,15 @@ export default function EncyclopediaQuestionPanel({
 }) {
   const [query, setQuery] = useState(`这张牌逆位怎么理解？`);
   const [queryState, setQueryState] = useState<QueryState>({ status: "idle" });
+  const retryAt = queryState.status === "error" ? queryState.retryAt : null;
+  useEffect(() => {
+    if (!retryAt) return;
+    const timer = window.setTimeout(() => {
+      setQueryState((previous) => previous.status === "error" && previous.retryAt === retryAt
+        ? { status: "idle" } : previous);
+    }, Math.max(0, retryAt - Date.now()));
+    return () => window.clearTimeout(timer);
+  }, [retryAt]);
   const isClientReady = useSyncExternalStore(
     subscribeToClientReady,
     getClientReadySnapshot,
@@ -52,7 +77,7 @@ export default function EncyclopediaQuestionPanel({
   const submitQuery = async () => {
     const normalizedQuery = query.trim();
 
-    if (!normalizedQuery || queryState.status === "loading") {
+    if (!normalizedQuery || retryAt || queryState.status === "loading") {
       return;
     }
 
@@ -88,16 +113,14 @@ export default function EncyclopediaQuestionPanel({
           return;
         }
 
-        throw new Error(errorPayload?.message ?? "百科问答暂时不可用。");
+        setQueryState(queryFailure(errorPayload, response.headers.get("Retry-After")));
+        return;
       }
 
       const data = (await response.json()) as EncyclopediaQueryResponse;
       setQueryState({ status: "success", data });
-    } catch (error) {
-      setQueryState({
-        status: "error",
-        error: error instanceof Error ? error.message : "百科问答暂时不可用。",
-      });
+    } catch {
+      setQueryState({ status: "error", error: "没有收到完整回答，请检查网络后重试。", retryAt: null });
     }
   };
 
@@ -156,10 +179,10 @@ export default function EncyclopediaQuestionPanel({
         <button
           type="button"
           onClick={submitQuery}
-          disabled={!isClientReady || !query.trim() || queryState.status === "loading"}
+          disabled={!isClientReady || !query.trim() || Boolean(retryAt) || queryState.status === "loading"}
           className={cn(
             "inline-flex min-h-11 items-center gap-2 border px-4 py-2 font-serif text-sm transition-colors",
-            !query.trim() || queryState.status === "loading"
+            !query.trim() || Boolean(retryAt) || queryState.status === "loading"
               ? "cursor-not-allowed border-paper-border text-text-muted"
               : "border-terracotta-ink bg-terracotta-ink text-paper hover:bg-terracotta-active",
           )}
@@ -173,8 +196,9 @@ export default function EncyclopediaQuestionPanel({
       </div>
 
       {queryState.status === "error" ? (
-        <div className="border-l border-red-200 px-4 py-3 text-sm text-red-700">
-          {queryState.error}
+        <div role="alert" className="border-l border-terracotta px-4 py-3 text-sm text-text-body">
+          {queryState.error} 仍可浏览百科里的牌义。
+          {retryAt && <p>预计 {new Date(retryAt).toLocaleString("zh-CN", { hour12: false })} 可重试（本地时间）</p>}
         </div>
       ) : null}
 
@@ -211,6 +235,7 @@ export default function EncyclopediaQuestionPanel({
           data-testid="encyclopedia-agent-answer"
           className="space-y-5 border-y border-paper-border py-6"
         >
+          <p className="text-sm text-text-muted">回答由 AI 生成，请对照下方来源核实。</p>
           <p className="whitespace-pre-line text-sm leading-[1.8] text-text-body">
             {queryState.data.answer}
           </p>

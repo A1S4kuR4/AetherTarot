@@ -21,18 +21,17 @@ import {
 } from "./interpretation/FollowupSection";
 import { BoundaryNote } from "./interpretation/BoundaryNote";
 import { EnergyRadarSection } from "./interpretation/EnergyRadarSection";
-import { FeedbackSection } from "./interpretation/FeedbackSection";
+import { ReadingFeedback } from "./interpretation/ReadingFeedback";
 import { NotesSection } from "./interpretation/NotesSection";
 import { ReadingSidebar } from "./interpretation/ReadingSidebar";
 import { ReadingFooter } from "./interpretation/ReadingFooter";
 import { LoadingState } from "./interpretation/LoadingState";
-import { ErrorState } from "./interpretation/ErrorState";
+import { ExpiredDraft, ErrorState } from "./interpretation/ErrorState";
 import { SafetyIntercept } from "./interpretation/SafetyIntercept";
 import { SoberCheckGate } from "./interpretation/SoberCheckGate";
 import { ReadingShareDialog } from "@/components/share/ReadingShareDialog";
 import { SharePrompt } from "./interpretation/SharePrompt";
-import type { FeedbackLabel } from "./interpretation/constants";
-import { trackGrowthFeedbackSubmitted } from "@/lib/growth-attribution";
+import { useUnsavedWarning } from "@/lib/use-unsaved-warning";
 import { LOADING_STAGES } from "./interpretation/constants";
 import { QUESTION_TYPE_LABELS } from "./interpretation/constants";
 import { READING_NAV_ITEMS } from "./interpretation/constants";
@@ -55,7 +54,8 @@ export default function InterpretationView() {
     drawSource,
     drawnCards,
     reading,
-    errorMessage,
+    failure,
+    expiredDraft,
     isLoading,
     isHydrated,
     safetyIntercept,
@@ -63,6 +63,8 @@ export default function InterpretationView() {
     setSoberGate,
     interpretReading,
     submitFollowupAnswers,
+    followupDrafts: activeFollowupDrafts,
+    updateFollowupDraft,
     history,
     historySyncError,
     retryHistorySync,
@@ -75,23 +77,6 @@ export default function InterpretationView() {
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const shouldScrollToSynthesisRef = useRef(false);
   const [noteSaveStatus, setNoteSaveStatus] = useState<'idle' | 'saving' | 'saved' | 'saved-local' | 'error'>('idle');
-  const [followupDraftsByReadingId, setFollowupDraftsByReadingId] = useState<
-    Record<string, Record<number, string>>
-  >({});
-  const [feedbackLabelsByReadingId, setFeedbackLabelsByReadingId] = useState<
-    Record<string, FeedbackLabel[]>
-  >({});
-  const [feedbackNotesByReadingId, setFeedbackNotesByReadingId] = useState<
-    Record<string, string>
-  >({});
-  const [feedbackConsentByReadingId, setFeedbackConsentByReadingId] = useState<
-    Record<string, boolean>
-  >({});
-  const [submittedFeedbackByReadingId, setSubmittedFeedbackByReadingId] = useState<
-    Record<string, boolean>
-  >({});
-  const [feedbackError, setFeedbackError] = useState<string | null>(null);
-  const [isFeedbackSubmitting, setIsFeedbackSubmitting] = useState(false);
   const [loadingStageIndex, setLoadingStageIndex] = useState(0);
   const [showShareDialog, setShowShareDialog] = useState(false);
   const [shareDialogKey, setShareDialogKey] = useState(0);
@@ -114,13 +99,14 @@ export default function InterpretationView() {
   const isInitialAwaitingFollowup =
     reading?.reading_phase === "initial" && reading.requires_followup;
   const followupQuestions = reading?.follow_up_questions ?? [];
-  const activeFollowupDrafts = activeReadingId
-    ? followupDraftsByReadingId[activeReadingId] ?? {}
-    : {};
+  useUnsavedWarning(Boolean(isInitialAwaitingFollowup && !safetyIntercept && !isLoading && activeFollowupDrafts.some((draft) => draft.trim())));
   const areFollowupAnswersValid =
     followupQuestions.length > 0 &&
     followupQuestions.every(
-      (_, index) => (activeFollowupDrafts[index] ?? "").trim().length >= 2,
+      (_, index) => {
+        const length = (activeFollowupDrafts[index] ?? "").trim().length;
+        return length >= 2 && length <= 600;
+      },
     );
   const spreadExperience = selectedSpread
     ? getSpreadExperience(
@@ -130,19 +116,6 @@ export default function InterpretationView() {
       )
     : null;
   const isCompletedReading = Boolean(reading && !reading.requires_followup);
-  const activeFeedbackLabels = activeReadingId
-    ? feedbackLabelsByReadingId[activeReadingId] ?? []
-    : [];
-  const activeFeedbackNote = activeReadingId
-    ? feedbackNotesByReadingId[activeReadingId] ?? ""
-    : "";
-  const activeFeedbackConsent = activeReadingId
-    ? feedbackConsentByReadingId[activeReadingId] ?? false
-    : false;
-  const hasSubmittedFeedback = activeReadingId
-    ? submittedFeedbackByReadingId[activeReadingId] === true
-    : false;
-
   const radarValues = useMemo(() => {
     let fire = 0,
       water = 0,
@@ -278,20 +251,6 @@ export default function InterpretationView() {
     }
   };
 
-  const handleFollowupChange = (index: number, value: string) => {
-    if (!activeReadingId) {
-      return;
-    }
-
-    setFollowupDraftsByReadingId((currentDrafts) => ({
-      ...currentDrafts,
-      [activeReadingId]: {
-        ...(currentDrafts[activeReadingId] ?? {}),
-        [index]: value,
-      },
-    }));
-  };
-
   const handleSubmitFollowup = async () => {
     if (!reading || !areFollowupAnswersValid) {
       return;
@@ -321,92 +280,8 @@ export default function InterpretationView() {
     }));
   };
 
-  const toggleFeedbackLabel = (value: FeedbackLabel) => {
-    if (!activeReadingId || hasSubmittedFeedback) {
-      return;
-    }
-
-    setFeedbackError(null);
-    setFeedbackLabelsByReadingId((current) => {
-      const existing = current[activeReadingId] ?? [];
-      const next = existing.includes(value)
-        ? existing.filter((item) => item !== value)
-        : [...existing, value];
-
-      return {
-        ...current,
-        [activeReadingId]: next,
-      };
-    });
-  };
-
-  const handleFeedbackNoteChange = (value: string) => {
-    if (!activeReadingId || hasSubmittedFeedback) {
-      return;
-    }
-
-    setFeedbackNotesByReadingId((current) => ({
-      ...current,
-      [activeReadingId]: value,
-    }));
-  };
-
-  const handleFeedbackConsentChange = (value: boolean) => {
-    if (!activeReadingId || hasSubmittedFeedback) {
-      return;
-    }
-    setFeedbackConsentByReadingId((current) => ({
-      ...current,
-      [activeReadingId]: value,
-    }));
-  };
-
-  const handleSubmitFeedback = async () => {
-    if (
-      !activeReadingId
-      || activeFeedbackLabels.length === 0
-      || isFeedbackSubmitting
-    ) {
-      return;
-    }
-
-    setFeedbackError(null);
-    setIsFeedbackSubmitting(true);
-
-    try {
-      const response = await fetch("/api/reading-feedback", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          reading_id: activeReadingId,
-          labels: activeFeedbackLabels,
-            note: activeFeedbackNote.trim() || undefined,
-            replay_consent: activeFeedbackConsent,
-        }),
-      });
-
-      if (!response.ok) {
-        throw new Error("反馈提交失败，请稍后再试。");
-      }
-
-      setSubmittedFeedbackByReadingId((current) => ({
-        ...current,
-        [activeReadingId]: true,
-      }));
-      trackGrowthFeedbackSubmitted(activeReadingId);
-    } catch (error) {
-      setFeedbackError(
-        error instanceof Error ? error.message : "反馈提交失败，请稍后再试。",
-      );
-    } finally {
-      setIsFeedbackSubmitting(false);
-    }
-  };
-
   useEffect(() => {
-    if (!isHydrated) {
+    if (!isHydrated || expiredDraft) {
       return;
     }
 
@@ -422,13 +297,14 @@ export default function InterpretationView() {
       return;
     }
 
-    if (!reading && !errorMessage && !isLoading && !safetyIntercept) {
+    if (!reading && !failure && !isLoading && !safetyIntercept) {
       void interpretReading();
     }
   }, [
     drawnCards.length,
     drawSource,
-    errorMessage,
+    expiredDraft,
+    failure,
     interpretReading,
     isHydrated,
     isLoading,
@@ -485,12 +361,15 @@ export default function InterpretationView() {
     });
   }, [isLoading, isSoberCheckPassed, reading?.reading_id, reading?.reading_phase]);
 
+  if (isHydrated && expiredDraft) return <ExpiredDraft />;
+
   if (!isHydrated || !selectedSpread || drawnCards.length === 0) {
     return null;
   }
 
+  const isContentBlocked = Boolean(safetyIntercept || (reading?.sober_check && !isSoberCheckPassed));
   const navItems = READING_NAV_ITEMS.filter((item) => {
-    if (!reading) {
+    if (!reading || isContentBlocked) {
       return false;
     }
 
@@ -517,7 +396,7 @@ export default function InterpretationView() {
         <ReadingSidebar
           spreadName={selectedSpread.name}
           navItems={navItems}
-          coreMessage={coreQuickRead?.core ?? null}
+          coreMessage={isContentBlocked ? null : coreQuickRead?.core ?? null}
         />
       }
     >
@@ -529,15 +408,15 @@ export default function InterpretationView() {
         isOffline={drawSource === "offline_manual"}
       />
 
-      {isLoading ? (
+      {isLoading && !isInitialAwaitingFollowup ? (
         <LoadingState stageIndex={loadingStageIndex} />
       ) : safetyIntercept ? (
         <SafetyIntercept
           reason={safetyIntercept.reason}
           referralLinks={safetyIntercept.referral_links}
         />
-      ) : errorMessage ? (
-        <ErrorState message={errorMessage} onRetry={() => void interpretReading()} />
+      ) : failure?.phase === "initial" ? (
+        <ErrorState failure={failure} onRetry={() => void interpretReading()} />
       ) : reading ? (
         reading.sober_check && !isSoberCheckPassed ? (
           <SoberCheckGate
@@ -596,6 +475,7 @@ export default function InterpretationView() {
 
             {coreQuickRead ? (
               <CoreMessage
+                completedReadingId={isCompletedReading ? activeReadingId : null}
                 quickRead={coreQuickRead}
                 chapterLabel={chapterLabels["reading-quick"]}
               />
@@ -608,6 +488,7 @@ export default function InterpretationView() {
             />
 
             <SynthesisSection
+              completedReadingId={isCompletedReading ? activeReadingId : null}
               synthesis={reading.synthesis}
               chapterLabel={chapterLabels["reading-synthesis"]}
             />
@@ -645,7 +526,10 @@ export default function InterpretationView() {
                 drafts={activeFollowupDrafts}
                 isValid={areFollowupAnswersValid}
                 isLoading={isLoading}
-                onDraftChange={handleFollowupChange}
+                onDraftChange={updateFollowupDraft}
+                retry={failure?.phase === "final" ? (
+                  <ErrorState failure={failure} canSubmit={areFollowupAnswersValid} onRetry={() => void handleSubmitFollowup()} />
+                ) : undefined}
                 onSubmit={() => void handleSubmitFollowup()}
                 chapterLabel={chapterLabels["reading-followup"]}
               />
@@ -660,17 +544,9 @@ export default function InterpretationView() {
 
             {isCompletedReading ? (
               <div className="space-y-7">
-                <FeedbackSection
-                  labels={activeFeedbackLabels}
-                  note={activeFeedbackNote}
-                  isSubmitted={hasSubmittedFeedback}
-                  isSubmitting={isFeedbackSubmitting}
-                  error={feedbackError}
-                  replayConsent={activeFeedbackConsent}
-                  onToggleLabel={toggleFeedbackLabel}
-                  onNoteChange={handleFeedbackNoteChange}
-                  onReplayConsentChange={handleFeedbackConsentChange}
-                  onSubmit={() => void handleSubmitFeedback()}
+                <ReadingFeedback
+                  key={reading.reading_id}
+                  readingId={reading.reading_id}
                   chapterLabel={chapterLabels["reading-feedback"]}
                 />
                 <SharePrompt onShare={openShareDialog} />
@@ -703,7 +579,7 @@ export default function InterpretationView() {
 
             {isCompletedReading && reading ? (
               <ReadingShareDialog
-                key={shareDialogKey}
+                key={reading.reading_id + "-" + shareDialogKey}
                 reading={reading}
                 drawnCards={drawnCards}
                 open={showShareDialog}

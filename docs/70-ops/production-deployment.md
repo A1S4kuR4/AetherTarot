@@ -241,18 +241,38 @@ Next.js `standalone` release 产物。
 https://aethertarot.cn/?utm_source=douyin&utm_medium=video&utm_campaign=beta_launch_01
 ```
 
-前端在首方存储中保留最近一次有效 UTM 归因 `30` 天，并用随机 UUID 串联一次浏览会话与
-一次解读流程。服务端将以下事件写入 `growth_events`：
+### 页面公示与链接预览
 
-1. `page_view`：每个浏览会话一次
-2. `reading_started`：进入实际解读流程时一次，不把本地快速预览误算为模型解读
-3. `reading_completed`：收到并保存 completed reading 后一次
-4. `feedback_submitted`：反馈 API 成功后一次
+上线前在目标环境设置以下可公开展示的服务端变量。仅填写核实后的公开文本，留空时隐藏。禁止把凭据、模型密钥或内部地址放进公示字段。
 
-事件 API 每个 IP 每分钟最多接受 `120` 条，并依靠 event ID、session/event 与 flow/event
-唯一约束幂等。`/admin` 的“运营来源漏斗”按 `utm_source` 汇总上述四阶段；上线前需用独立
-浏览器会话完整走一遍带 UTM 的游客流程，确认 `douyin` 行四列各增加 `1`。不要把用户问题、
-牌面正文、完整 referrer 或带 query 的页面 URL 写入运营事件。
+| 配置 | 使用位置 |
+| --- | --- |
+| `AETHERTAROT_PUBLIC_OPERATOR` | 运营主体 |
+| `AETHERTAROT_PUBLIC_ICP_NUMBER` | 首页底部的备案查询链接 |
+| `AETHERTAROT_PUBLIC_AI_DISCLOSURE` | 经核实的生成式服务及备案或登记信息 |
+| `AETHERTAROT_PUBLIC_PRIVACY_CONTACT` | 隐私请求的公开联系方式 |
+
+首页、百科、使用与隐私说明有独立摘要、规范地址和预览，站点地图只列这三页。其余页面默认禁止索引。检查初始 HTML、`/preview.jpg` 和目标渠道缓存。核对手机与桌面页脚、公示凭据、生成服务提供者名称、联系方式及保留期限并记录审核结果。技术开关不能证明主体和编号有效。
+
+系统分享图片时附固定首页地址，来源为 `share`、媒介为 `system`。部分应用只接收图片。暂不加入二维码。导出 PNG 含可见 AI 提示和 AIGC 元数据，使用独立导出编号。接收方应用重新编码后可能移除元数据，需在目标平台实测。
+
+### 增长统计升级
+
+1. 先在隔离库应用 [增长事件迁移](../../apps/web/supabase/migrations/202612150004_growth_funnel.sql)，再与 Web 版本配套发布。该迁移依赖 `202608100002_douyin_launch_telemetry.sql`，保留原四种事件和已有记录。新增的来源与顺序约束用于后续写入，旧页面缺少必填流程字段时可能漏记，切换后需刷新测试页面。回退应用时同步评估约束兼容性。
+2. 前端以标签页随机会话 ID 记录一次 `page_view`，最近推广归因在浏览器中最多保留 30 天。独立分享访问才计回流。仅保留允许的站内路径、来源主机名和清洗后的标签。投放参数请使用 1–120 位 ASCII 字母、数字、点、横线或下划线，首位为字母或数字。
+3. `entry_point` 区分首页快抽 `home`、提问页快抽 `new` 和完整仪式 `ritual`。`flow_id` 区分同一会话的多次抽取，`flow_step` 标明客户端触发顺序。事件接口每个 IP 每分钟上限为 120 条，按事件 ID、会话到站及流程内事件种类去重。网络失败可能造成漏记。
+4. 在独立测试会话中开启写入，检查实际入库、来源筛选、限流和重复点击。正式统计排除 `audit_internal`、`test`、`internal`、`qa`、`e2e` 等测试来源。通过 `/admin?window=7d&source=douyin#growth` 核对有效访问、已翻牌会话、已读结果流程及提交反馈会话。反馈率为已提交反馈的会话数除以正文可见会话数，无法跨设备去重。统计窗口内需有对应到站事件。旧事件不补造曝光。
+
+| 事件 | 触发时点 |
+| --- | --- |
+| `quick_draw_flipped`、`quick_analysis_viewed` | 牌面翻开可见、本地提示正文进入可见区域 |
+| `reading_started`、`reading_completed` | 主动继续 AI 或开始仪式、收到校验通过且无需追问的结果 |
+| `reading_result_viewed` | 完成必要确认后，核心提示或综合段落首次可见 |
+| `feedback_submitted` | 首次反馈获服务端成功确认，重复提交不计 |
+| `share_image_generated`、`share_downloaded`、`share_completed` | 图片生成、已触发下载、系统分享接口成功返回。取消分享不计成功 |
+| `reading_failed`、`reading_quota_limited`、`reading_safety_intercepted` | 服务异常、用量限制、安全拦截或审核不可用，仅传分类 |
+
+增长事件不记录问题、答案、正文、图片、反馈文字、完整网址或报错原文。质量回放授权默认关闭，流程统计不改变授权。系统分享完成无法证明已送达、阅读或引流。
 
 ## 7. 大陆 2C2G 生产基线体检
 

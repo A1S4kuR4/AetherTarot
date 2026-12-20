@@ -68,6 +68,9 @@ prototype/dist/
 docs/
 !docs/
 docs/*
+!docs/10-product/
+docs/10-product/*
+!docs/10-product/promo-upgrade-checklist.md
 !docs/20-domain/
 docs/20-domain/*
 !docs/20-domain/reading-contract.md
@@ -86,6 +89,8 @@ docs/60-evals/*
 !docs/60-evals/rubrics.md
 !docs/70-ops/
 docs/70-ops/*
+!docs/70-ops/promo-asset-register.md
+!docs/70-ops/sprint3-rehearsal.md
 !docs/70-ops/production-deployment.md
 !docs/70-ops/Caddyfile.aethertarot.example
 !docs/80-decisions/

@@ -1,3 +1,4 @@
+import { trackGrowthShare } from "@/lib/growth-attribution";
 import type { ShareMode } from "./constants";
 
 export type ShareEventName =
@@ -11,7 +12,6 @@ export type ShareEventName =
 export interface ShareEventPayload {
   mode?: ShareMode;
   cardCount?: number;
-  error?: string;
 }
 
 /**
@@ -21,10 +21,14 @@ export interface ShareEventPayload {
 export function trackShareEvent(
   name: ShareEventName,
   payload: ShareEventPayload = {},
+  readingId?: string,
 ): void {
   if (typeof window === "undefined") return;
 
   try {
+    if (readingId && (name === "share_image_generated" || name === "share_completed" || name === "share_downloaded")) {
+      trackGrowthShare(name, readingId);
+    }
     const dataLayer = (window as Window & { dataLayer?: unknown[] }).dataLayer;
     if (Array.isArray(dataLayer)) {
       dataLayer.push({ event: name, ...payload });

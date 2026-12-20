@@ -227,7 +227,7 @@ P2.2 RFC 当前推荐：如果未来开启服务端连续性，优先设计 `thr
 13. 真实 LLM provider 在外部请求前预占当日 token，结束后以 usage 或保守 fallback 结算；Route 记录 reading event 与估算成本
 14. 前端对 `requires_followup = true` 的 initial reading 展示追问，不写入 history；游客的 final/Lite completed reading 通过跨标签事务写 guest localStorage；账号写服务端，失败时进入 identity-scoped outbox 并可重试
 15. completed reading 向登录用户和游客展示“有帮助、太模板、太迎合、没回答问题”反馈入口；服务端核验同一用户或同一 IP hash 的 completed reading 后写入 `reading_feedback`，供 `/admin` 汇总
-16. 首次落地时捕获并清洗 UTM，随后使用随机 attribution / session / flow ID 串联访问、开始解读、完成解读和反馈提交；事件写入 `growth_events`，`/admin` 可按 `utm_source` 查看漏斗
+16. 在有效会话到站时清洗 UTM。快抽从翻牌起复用流程 ID，完整仪式从主动开始时建立流程。生成完成和正文首次可见分别记录。反馈与分享只绑定本次完成的解读，回放与重复上报不增加本次转换。详见[运营统计与迁移说明](../70-ops/production-deployment.md#增长统计升级)。
 
 ---
 
@@ -249,8 +249,12 @@ P2.2 RFC 当前推荐：如果未来开启服务端连续性，优先设计 `thr
 - 登录用户的结构化 Thread Memory 与账号级 completed history replay 已实现，但仍不
   代表 session checkpoint persistence 或 long-term memory
 - `reading_id` 只标识一次 reading artifact，不可复用为 `thread_id`、`session_id` 或 `user_id`
-- guest localStorage history 是当前浏览器 replay store；账号 canonical history 是服务端 `stored_readings`，两者不回退、不自动迁移
+- guest localStorage history 是当前浏览器 replay store。账号 canonical history 是服务端 `stored_readings`，两者不回退、不自动迁移。
+- `/history`、`/journey` 共享 `historyStatus`。历史已尝试加载（`isHydrated`）与历史成功可用（`ready`）分别判断。读取失败展示重试，游客存储缺键才按空列表处理。游客原文无法解析时，合并写入与手记更新中止，避免以空列表覆盖。重试沿用当前身份的请求隔离，不重放草稿或发起解读。
+- 活跃解读草稿恢复时按牌阵逐位比对，要求位置、张数、唯一牌号与正逆位有效。已有 v1 和 v2 合法草稿仍可恢复。缺牌、重复牌和错位数据走过期出口，不向模型发送。
 - `/new` 未提交问题草稿按身份分区：guest localStorage、账号 identity-controlled sessionStorage；旧全局 key 只删除不导入，任何草稿都不作为 reading draft、history、capsule、thread memory 或额外 provider context
+- 抽齐牌面后的未完成解读使用当前标签页的 `sessionStorage`，校验所属身份、有效期、牌面和初读结构。保存最近进度、请求 ID、当前线程和本次请求已有的前序摘要，追问阶段附初读与输入，恢复时重新执行必要确认。最近保存超过 24 小时则在下次恢复时清理。切换身份、重开或完成会清除活动草稿，受限存储可能无法恢复。追问的可信初读只由服务端按 ID 解析。
+- 同一身份开启另一轮、切换历史或重置会取消旧的解读请求。确认当前身份和未取消状态之后才能写入页面、记录历史与事件。未抽齐的牌和未确认的实体录入仅存于页面，离开前提示风险。
 - `stored_readings` 是账号级 replay store，不是自动 memory 注入来源；同一 `user_id + reading_id` 必须幂等保存，列表必须安全限量
 - `session_capsule` 是 completed reading 的低优先级 continuity summary，不是长期画像或 thread checkpoint
 - Capsule 安全顺序固定为“完整文本 NFKC/Cf/全空白规范化与整体分类 -> 逐行 label 清理 -> 280 字截断”；整体危险时降为 `null`，outgoing/incoming 共用同一 sanitizer

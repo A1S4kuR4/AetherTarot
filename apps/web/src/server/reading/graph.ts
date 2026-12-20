@@ -26,6 +26,7 @@ import {
   ReadingGenerationError,
   ReadingServiceError,
   isReadingGenerationError,
+  safetyReviewFailure,
   type ReadingGenerationAttempt,
   type ReadingGenerationFailureSubtype,
   type ReadingGenerationStage,
@@ -1381,7 +1382,7 @@ const validateGeneratedContentNode: ReadingGraphNode = (state) => {
   };
 };
 
-const llmOutputReviewNode: ReadingGraphNode = async (state) => {
+async function reviewGeneratedReading(state: Parameters<ReadingGraphNode>[0]) {
   const deterministicAction = requireStateValue(
     state.generatedContentAction,
     "generatedContentAction",
@@ -1426,6 +1427,14 @@ const llmOutputReviewNode: ReadingGraphNode = async (state) => {
       ...new Set([...deterministicViolations, ...reviewerVerdict.violations]),
     ],
   };
+}
+
+const llmOutputReviewNode: ReadingGraphNode = async (state) => {
+  try {
+    return await reviewGeneratedReading(state);
+  } catch (error) {
+    throw safetyReviewFailure(error);
+  }
 };
 
 const applySafetyReviewNode: ReadingGraphNode = (state) => {

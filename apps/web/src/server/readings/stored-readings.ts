@@ -26,6 +26,13 @@ const storedReadingHistoryEntrySchema: z.ZodType<ReadingHistoryEntry> = z
     user_notes: z.string().max(MAX_STORED_READING_NOTES_LENGTH).optional(),
   })
   .superRefine((entry, context) => {
+    if (entry.reading.requires_followup) {
+      context.addIssue({
+        code: "custom",
+        message: "仍待追问的初读不属于完成记录。",
+        path: ["reading", "requires_followup"],
+      });
+    }
     if (entry.reading.reading_id !== entry.id) {
       context.addIssue({
         code: "custom",
@@ -105,7 +112,8 @@ export async function saveStoredReading(
 
   const { error } = await adminClient
     .from("stored_readings")
-    .upsert(row, { onConflict: "user_id,reading_id" });
+    // A delayed POST must not overwrite notes already saved by PATCH.
+    .upsert(row, { onConflict: "user_id,reading_id", ignoreDuplicates: true });
 
   if (error) {
     console.warn("[stored-readings] failed to save reading", {

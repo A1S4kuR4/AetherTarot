@@ -1,21 +1,21 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type WheelEvent } from "react";
-import { m } from "motion/react";
-import NextLink from "next/link";
 
 import IntroSection from "./sections/IntroSection";
 import KnowledgeSection from "./sections/KnowledgeSection";
 import MindsetSection from "./sections/MindsetSection";
 import FinalGateSection from "./sections/FinalGateSection";
 import PaginationDots from "./PaginationDots";
-import LegacyIcon from "@/components/ui/LegacyIcon";
+
+const SNAP_VIEWPORT = "(min-width: 1024px) and (min-height: 860px)";
 
 interface HomeViewProps {
   anonymousDailyReadingLimit: number;
+  icpNumber: string | null;
 }
 
-export default function HomeView({ anonymousDailyReadingLimit }: HomeViewProps) {
+export default function HomeView({ anonymousDailyReadingLimit, icpNumber }: HomeViewProps) {
   const [activeSection, setActiveSection] = useState(0);
   const [prefersReducedMotion, setPrefersReducedMotion] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -68,7 +68,7 @@ export default function HomeView({ anonymousDailyReadingLimit }: HomeViewProps) 
         return;
       }
 
-      if (window.matchMedia("(min-width: 1024px) and (min-height: 860px)").matches) {
+      if (window.matchMedia(SNAP_VIEWPORT).matches) {
         const targetTop = sections[index].offsetTop;
         container.scrollTo({
           top: targetTop,
@@ -90,7 +90,7 @@ export default function HomeView({ anonymousDailyReadingLimit }: HomeViewProps) 
   );
 
   const handleWheel = (event: WheelEvent<HTMLDivElement>) => {
-    if (Math.abs(event.deltaY) < 8) {
+    if (Math.abs(event.deltaY) < 8 || event.ctrlKey || !window.matchMedia(SNAP_VIEWPORT).matches) {
       return;
     }
 
@@ -127,25 +127,6 @@ export default function HomeView({ anonymousDailyReadingLimit }: HomeViewProps) 
         onChange={scrollToSection} 
       />
 
-      {activeSection < 3 ? (
-        <m.div
-          data-testid="home-scroll-cue"
-          initial={{ opacity: 0, y: 10 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="fixed inset-x-0 bottom-5 z-40 mx-auto w-max md:hidden"
-        >
-          <NextLink
-            href="/new"
-            className="flex min-h-12 items-center gap-2 rounded-full border border-terracotta/30 bg-paper-raised px-4 py-2 text-xs font-medium text-terracotta shadow-[0_10px_28px_rgba(24,23,19,0.14)]"
-          >
-            <span>进入仪式场域</span>
-            <span className="flex h-7 w-7 items-center justify-center rounded-full bg-terracotta text-paper">
-              <LegacyIcon name="arrow_forward" className="text-[17px]" />
-            </span>
-          </NextLink>
-        </m.div>
-      ) : null}
-
       {/* Snap Scroll Container */}
       <div 
         ref={containerRef}
@@ -170,7 +151,7 @@ export default function HomeView({ anonymousDailyReadingLimit }: HomeViewProps) 
 
         {/* Section 3: The Fork / Final Gate */}
         <div data-index="3" className="scroll-snap-section">
-          <FinalGateSection />
+          <FinalGateSection icpNumber={icpNumber} />
         </div>
       </div>
     </div>

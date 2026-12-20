@@ -161,6 +161,46 @@ describe("reading draft storage", () => {
     });
   });
 
+  describe("multi-card drafts", () => {
+    const pair: Spread = {
+      ...spread, id: "pair",
+      positions: [spread.positions[0], { ...spread.positions[0], id: "second" }],
+    };
+    const another = { ...card, id: "queen-of-cups" };
+    const first = { positionId: "core", cardId: card.id, isReversed: true };
+    const second = { positionId: "second", cardId: another.id, isReversed: false };
+    function restore(cards: typeof first[], version = 2) {
+      return parseReadingDraftSnapshot(JSON.stringify({
+        version, spreadId: pair.id, question: "这周如何分配时间？", agentProfile: "daily",
+        drawSource: "offline_manual", drawnCards: cards,
+      }), {
+        findSpreadById: () => pair,
+        findCardById: (id) => [card, another].find((item) => item.id === id),
+      });
+    }
+
+    it.each([1, 2])("preserves valid v%i cards, positions and orientations", (version) => {
+      expect(restore([first, second], version)).toMatchObject({
+        agentProfile: "standard", drawSource: "offline_manual",
+        drawnCards: [
+          { positionId: first.positionId, card, isReversed: true },
+          { positionId: second.positionId, card: another, isReversed: false },
+        ],
+      });
+    });
+
+    it.each([
+      ["missing card", [first]],
+      ["extra card", [first, second, first]],
+      ["duplicate card", [first, { ...second, cardId: card.id }]],
+      ["duplicate position", [first, { ...second, positionId: first.positionId }]],
+      ["stale position", [first, { ...second, positionId: "removed" }]],
+      ["wrong order", [second, first]],
+    ] as const)("rejects %s before rendering or sending the draft", (_issue, cards) => {
+      expect(restore([...cards])).toBeNull();
+    });
+  });
+
   it("restores legacy agent_profile aliases from drafts", () => {
     const baseSnapshot = buildReadingDraftSnapshot({
       requestId,

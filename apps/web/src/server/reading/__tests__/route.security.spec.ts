@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { handleReadingPost } from "@/app/api/reading/route";
+import { requestReading } from "@/lib/reading-request";
 import { ReadingGenerationError, ReadingServiceError } from "@/server/reading/errors";
 import { runReadingGraph } from "@/server/reading/graph";
 import {
@@ -300,6 +301,8 @@ describe("reading route beta access and quota", () => {
     expect(response.status).toBe(200);
     expect(reading.question).toBe("");
     expect(reading.agent_profile).toBe("lite");
+    expect(reading.reading_phase).toBe("initial");
+    expect(reading.requires_followup).toBe(false);
   });
 
   it("keeps empty questions invalid outside the current-moment mirror", async () => {
@@ -478,6 +481,47 @@ describe("reading route beta access and quota", () => {
     const response = await handleReadingPost(buildRequest(buildSinglePayload()), deps);
     expect(response.status).toBe(503);
     expect(response.headers.get("Retry-After")).toBe("3");
+    expect(await response.json()).toMatchObject({
+      error: { details: { reason: "queue_full", retry_after_seconds: 3 } },
+    });
+  });
+
+  it("fails closed when ownership cannot be established", async () => {
+    const stores = createInMemoryReadingRuntimeStores();
+    vi.spyOn(stores.executionStore, "claim").mockRejectedValue(new Error("store unavailable"));
+    const deps = buildDependencies(stores);
+    const response = await handleReadingPost(buildRequest({
+      ...buildSinglePayload(), request_id: crypto.randomUUID(),
+    }), deps);
+    expect(response.status).toBe(503);
+    expect(await response.json()).toMatchObject({ error: { code: "provider_unavailable" } });
+    expect(deps.consumeQuota).not.toHaveBeenCalled();
+    expect(deps.generateReading).not.toHaveBeenCalled();
+  });
+
+  it("reports pending execution and a busy Final separately without inventing a retry time", async () => {
+    const stores = createInMemoryReadingRuntimeStores();
+    const deps = buildDependencies(stores);
+    vi.spyOn(stores.executionStore, "claim").mockResolvedValueOnce({ status: "wait" });
+    vi.spyOn(stores.executionStore, "waitForResult").mockResolvedValueOnce({ status: "wait" });
+    const pending = await handleReadingPost(buildRequest({
+      ...buildSinglePayload(), request_id: crypto.randomUUID(),
+    }), deps);
+    expect(pending.status).toBe(503);
+    expect(await pending.json()).toMatchObject({ error: { details: { reason: "request_in_progress" } } });
+    expect(pending.headers.has("Retry-After")).toBe(false);
+
+    vi.spyOn(stores.snapshotStore, "claim").mockResolvedValueOnce({ status: "busy" });
+    const busy = await handleReadingPost(buildRequest({
+      ...buildSinglePayload(), request_id: crypto.randomUUID(),
+      phase: "final", initial_reading_id: "initial",
+      followup_answers: [{ question: "最近有什么变化？", answer: "工作时间变短了。" }],
+    }), deps);
+    expect(busy.status).toBe(409);
+    expect(await busy.json()).toMatchObject({ error: { details: { reason: "snapshot_busy" } } });
+    expect(busy.headers.has("Retry-After")).toBe(false);
+    expect(deps.consumeQuota).not.toHaveBeenCalled();
+    expect(deps.generateReading).not.toHaveBeenCalled();
   });
 
   it("replays a completed request without consuming quota or recording another event", async () => {
@@ -824,6 +868,70 @@ describe("reading route beta access and quota", () => {
       phase: "final",
     });
     expect(deps.refundQuota).not.toHaveBeenCalled();
+  });
+
+  it("retries only Final after a failure and replays a lost success without charging a second day slot", async () => {
+    const stores = createInMemoryReadingRuntimeStores();
+    const releaseSnapshot = vi.spyOn(stores.snapshotStore, "release");
+    const releaseExecution = vi.spyOn(stores.executionStore, "release");
+    const consumeSnapshot = vi.spyOn(stores.snapshotStore, "consume");
+    const deps = buildDependencies(stores);
+    const initialRequest = {
+      ...buildSinglePayload(), request_id: crypto.randomUUID(), thread_id: crypto.randomUUID(),
+    };
+    const fetchReading = vi.fn((_url: string, init: RequestInit) =>
+      handleReadingPost(new Request("http://localhost/api/reading", init), deps));
+    vi.stubGlobal("fetch", fetchReading);
+    try {
+      const initial = await requestReading(initialRequest);
+      const finalRequest = {
+        ...initialRequest,
+        request_id: crypto.randomUUID(),
+        phase: "final" as const,
+        initial_reading_id: initial.reading_id,
+        followup_answers: initial.follow_up_questions.map((question) => ({
+          question, answer: "我会留意实际投入的时间。",
+        })),
+      };
+      fetchReading.mockResolvedValueOnce(Response.json(initial));
+      await expect(requestReading(finalRequest)).rejects.toMatchObject({
+        code: "generation_failed", phase: "final",
+      });
+      vi.mocked(deps.generateReading).mockRejectedValueOnce(new ReadingGenerationError({
+        subtype: "queue_timeout", status: 503, code: "provider_unavailable",
+        message: "请稍后重试。", details: { retry_after_seconds: 4 },
+      }));
+      await expect(requestReading(finalRequest)).rejects.toMatchObject({
+        phase: "final", code: "provider_unavailable", reason: "queue_timeout", retryAfterSeconds: 4,
+      });
+      expect(releaseSnapshot).toHaveBeenCalledBefore(releaseExecution);
+      expect(consumeSnapshot).not.toHaveBeenCalled();
+      const completed = await requestReading(finalRequest);
+      expect(completed).toMatchObject({
+        reading_phase: "final", requires_followup: false, initial_reading_id: initial.reading_id,
+        followup_answers: finalRequest.followup_answers,
+      });
+      expect(await requestReading(finalRequest)).toEqual(completed);
+      await expect(requestReading({
+        ...finalRequest,
+        followup_answers: finalRequest.followup_answers.map(({ question }) => ({
+          question, answer: "新的补充",
+        })),
+      })).rejects.toMatchObject({ status: 409, code: "invalid_request" });
+      await expect(requestReading({
+        ...finalRequest, request_id: crypto.randomUUID(),
+      })).rejects.toMatchObject({ status: 400, reason: "snapshot_unavailable" });
+      expect(vi.mocked(deps.consumeQuota).mock.calls.map(([input]) => input.phase))
+        .toEqual(["initial", "final", "final"]);
+      expect(deps.refundQuota).not.toHaveBeenCalled();
+      expect(deps.generateReading).toHaveBeenCalledTimes(3);
+      expect(consumeSnapshot).toHaveBeenCalledOnce();
+      expect(vi.mocked(deps.recordEvent).mock.calls.filter(([event]) =>
+        event.completedInitial || event.completedFinal
+      )).toHaveLength(1);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("rejects a Final request whose follow-up questions differ from the snapshot", async () => {

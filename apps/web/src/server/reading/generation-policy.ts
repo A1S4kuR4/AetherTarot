@@ -267,6 +267,7 @@ async function executeStage<T extends ReadingStageDraft>({
         issues: lastError.issues,
         attempts: [...attempts],
         httpStatus: lastError.httpStatus,
+        details: lastError.details,
       });
     }
   }

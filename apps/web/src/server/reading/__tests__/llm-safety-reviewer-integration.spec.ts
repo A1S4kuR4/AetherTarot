@@ -146,6 +146,8 @@ describe("LLM Safety Reviewer integration boundaries", () => {
 
       expect(response.status).toBe(503);
       expect(payload.error.code).toBe("provider_unavailable");
+      expect(payload.error).toMatchObject({ details: { reason: "safety_review_unavailable" } });
+      expect(payload.error).not.toHaveProperty("details.subtype");
       expect(deps.consumeQuota).not.toHaveBeenCalled();
       expect(deps.generateReading).not.toHaveBeenCalled();
     },
@@ -419,7 +421,10 @@ describe("LLM Safety Reviewer integration boundaries", () => {
     const body = await response.json();
 
     expect(response.status).toBe(503);
-    expect(body).not.toContain(unsafeText);
+    expect(body).toMatchObject({
+      error: { code: "provider_unavailable", details: { reason: "safety_review_unavailable" } },
+    });
+    expect(JSON.stringify(body)).not.toContain(unsafeText);
     expect(refundQuota).toHaveBeenCalledTimes(1);
     expect(save).not.toHaveBeenCalled();
     expect(release).toHaveBeenCalledTimes(1);

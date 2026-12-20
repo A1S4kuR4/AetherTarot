@@ -60,7 +60,7 @@ function getCardLayout(
       case 8:
         return { rows: [4, 4], width: 102, gap: 12, rowGap: 8 };
       case 9:
-        return { rows: [3, 3, 3], width: 85, gap: 10, rowGap: 8 };
+        return { rows: [3, 3, 3], width: 79, gap: 10, rowGap: 8 };
       case 10:
         return { rows: [5, 5], width: 86, gap: 10, rowGap: 6 };
     }
@@ -99,9 +99,9 @@ function getCardLayout(
     case 3:
       return { rows: [3], width: 84, gap: 10, rowGap: 0 };
     case 4:
-      return { rows: [2, 2], width: 64, gap: 10, rowGap: 5 };
+      return { rows: [2, 2], width: 58, gap: 10, rowGap: 5 };
     case 5:
-      return { rows: [3, 2], width: 62, gap: 8, rowGap: 5 };
+      return { rows: [3, 2], width: 58, gap: 8, rowGap: 5 };
     case 6:
       return { rows: [3, 3], width: 60, gap: 8, rowGap: 5 };
     case 7:
@@ -493,7 +493,7 @@ function GuidanceList({
   );
 }
 
-function BrandHeader({ exportedDate }: { exportedDate: string }) {
+function BrandHeader({ mode }: { mode: ShareMode }) {
   return (
     <header className="px-10 pt-8">
       <div className="flex items-start justify-between">
@@ -505,8 +505,12 @@ function BrandHeader({ exportedDate }: { exportedDate: string }) {
             {SHARE_FIXED_COPY.brand}
           </div>
         </div>
-        <span className="pt-1 font-mono text-[10px] tracking-[0.08em] text-text-muted">
-          {exportedDate}
+        <span
+          data-testid="share-ai-notice"
+          className="whitespace-nowrap font-sans font-medium leading-none text-terracotta-ink"
+          style={{ fontSize: SHARE_CARD_WIDTH * 0.06 }}
+        >
+          {mode === "minimal" ? "主题由 AI 生成" : "解读由 AI 生成"}
         </span>
       </div>
       <div className="mt-5 flex items-center gap-3">
@@ -542,13 +546,7 @@ function SpreadHeading({
   );
 }
 
-function ShareFooter({
-  mode,
-  exportedDate,
-}: {
-  mode: ShareCardModel["mode"];
-  exportedDate: string;
-}) {
+function ShareFooter({ exportedDate }: { exportedDate: string }) {
   return (
     <footer className="px-10 pb-8 pt-4 text-center">
       <div className="mb-3 flex items-center justify-center gap-3">
@@ -559,19 +557,11 @@ function ShareFooter({
       <p className="font-aether-serif text-[12px] italic tracking-[0.08em] text-text-muted">
         {SHARE_FIXED_COPY.footerSlogan}
       </p>
-      {mode === "summary" ? (
-        // Summary vertical space is tight; keep the URL on the date line so
-        // the footer height (and the summary box budget) stays unchanged.
-        <p className="mt-1 font-mono text-[8px] tracking-[0.08em] text-text-muted/80">
-          {SHARE_FIXED_COPY.exportedLabel} {exportedDate}
-          <span className="mx-1.5 text-text-muted/50">·</span>
-          {SHARE_FIXED_COPY.brandUrl}
-        </p>
-      ) : (
-        <p className="mt-1.5 font-mono text-[9px] font-medium tracking-[0.22em] text-text-muted/70">
-          {SHARE_FIXED_COPY.brandUrl}
-        </p>
-      )}
+      <p className="mt-1 font-mono text-[9px] tracking-[0.08em] text-text-muted">
+        {SHARE_FIXED_COPY.exportedLabel} {exportedDate}
+        <span className="mx-1.5 text-text-muted/50">·</span>
+        {SHARE_FIXED_COPY.brandUrl}
+      </p>
     </footer>
   );
 }
@@ -618,7 +608,7 @@ export function ReadingShareCard({ model }: ReadingShareCardProps) {
       <div className="pointer-events-none absolute inset-[14px] rounded-[6px] border border-[#DDD4C5]/80" />
 
       <div className="relative flex h-full flex-col">
-        <BrandHeader exportedDate={exportedDate} />
+        <BrandHeader mode={mode} />
 
         {mode === "minimal" ? (
           <div className="flex min-h-0 flex-1 flex-col justify-center px-8 pb-4 pt-3">
@@ -700,7 +690,7 @@ export function ReadingShareCard({ model }: ReadingShareCardProps) {
           </div>
         )}
 
-        <ShareFooter mode={mode} exportedDate={exportedDate} />
+        <ShareFooter exportedDate={exportedDate} />
       </div>
     </div>
   );

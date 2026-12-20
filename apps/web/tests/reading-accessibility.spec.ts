@@ -314,7 +314,7 @@ test.describe("/reading WCAG 2.2 AA audit", () => {
         contentType: "application/json",
         body: JSON.stringify({
           error: {
-            code: "audit_simulated_failure",
+            code: "provider_unavailable",
             message: "审计模拟连接失败，请稍后重新尝试。",
           },
         }),
@@ -330,9 +330,10 @@ test.describe("/reading WCAG 2.2 AA audit", () => {
 
     releaseRequest?.();
     await expect(
-      page.getByRole("alert").filter({ hasText: "审计模拟连接失败" }),
+      page.getByRole("alert").filter({ hasText: "解读服务暂时不可用" }),
     ).toBeVisible({ timeout: 15000 });
     await expect(page.getByRole("button", { name: "重新尝试" })).toBeVisible();
+    await expect(page.getByText(/审计模拟连接失败/)).toHaveCount(0);
     await auditWcag(page, testInfo, "error");
   });
 

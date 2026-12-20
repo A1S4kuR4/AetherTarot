@@ -24,7 +24,7 @@ export default function MindsetSection() {
         <div className="grid gap-10 lg:grid-cols-[minmax(0,2.2fr)_minmax(13rem,1fr)] lg:gap-16">
           <div className="max-w-[44rem]">
             <p className="mb-8 font-serif text-lg leading-[1.9] text-text-body">
-              提问的方式决定了镜子中倒影的清晰度。塔罗不会给你一个简单粗暴的指令，而是帮助你看见行为背后的动机、环境中的隐藏阻力，以及每一个选择所携带的能量轨迹。
+              有时，我们最想问的是结局。换个问法，把目光放回自己的感受、已有的线索和仍能做的选择，往往能看清下一步。
             </p>
             <div className="grid gap-8 md:grid-cols-2">
               <div className="border-b border-paper-border pb-6">
@@ -49,7 +49,7 @@ export default function MindsetSection() {
           </div>
           <aside className="self-start border-l border-terracotta pl-4 font-serif text-sm italic leading-relaxed text-terracotta lg:mt-2">
             <span className="mb-1 block font-mono text-[0.7rem] not-italic font-semibold tracking-[0.12em]">REFLECTIVE INSIGHT</span>
-            将确切的结论推断，转换为可验证的自我观察。
+            哪些是已经发生的事？哪些还只是我的猜测？
           </aside>
         </div>
       </m.div>

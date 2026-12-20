@@ -5,6 +5,8 @@ import { requireBetaTesterAccess } from "@/server/beta/access";
 import { getLlmTokenBudgetConfig } from "@/server/beta/config";
 import { isLocalOnlyModeEnabled } from "@/server/local-only";
 import { ReadingServiceError } from "@/server/reading/errors";
+import { emptyGrowthFunnel, summarizeGrowthEvents } from "./growth-summary";
+export { summarizeGrowthEvents, type GrowthFunnelCounts } from "./growth-summary";
 
 interface ReadingEventRow {
   user_id: string | null;
@@ -37,24 +39,6 @@ interface EncyclopediaEventRow {
 interface DailyTokenRow {
   consumed_tokens: number | null;
   outstanding_reserved_tokens: number | null;
-}
-
-type GrowthEventType =
-  | "page_view"
-  | "reading_started"
-  | "reading_completed"
-  | "feedback_submitted";
-
-interface GrowthEventRow {
-  event_type: GrowthEventType;
-  utm_source: string | null;
-}
-
-export interface GrowthFunnelCounts {
-  visits: number;
-  readingStarts: number;
-  readingCompletions: number;
-  feedbackSubmissions: number;
 }
 
 export function getBeijingDayWindow(now = new Date(), days = 1) {
@@ -99,40 +83,61 @@ function increment(map: Record<string, number>, key: string) {
   map[key] = (map[key] ?? 0) + 1;
 }
 
-function createEmptyGrowthFunnel(): GrowthFunnelCounts {
+// PostgREST may cap a single response below the requested page size.
+async function loadGrowthEvents(
+  client: NonNullable<ReturnType<typeof createAdminClient>>,
+  since: string,
+) {
+  const rows = [];
+  const until = new Date().toISOString();
+  const pageSize = 1000;
+  for (;;) {
+    const { data, error } = await client
+      .from("growth_events")
+      .select("event_type, utm_source, session_id, flow_id, reading_id, entry_point, flow_step, created_at")
+      .gte("created_at", since)
+      .lt("created_at", until)
+      .order("created_at")
+      .order("event_id")
+      .range(rows.length, rows.length + pageSize - 1);
+    if (error) {
+      throw new ReadingServiceError("provider_unavailable", "运营事件统计查询失败。", 503);
+    }
+    if (!data.length) return rows;
+    rows.push(...data);
+  }
+}
+
+function mockGrowthSummary(source?: string) {
+  const stats = {
+    douyin: { ...emptyGrowthFunnel(), visits: 100, flippedSessions: 68, flips: 73, localViews: 70,
+      readingStarts: 62, readingCompletions: 50, resultViews: 45, resultSessions: 42,
+      feedbackSubmissions: 31, feedbackSessions: 30, images: 12, downloads: 7, shares: 3,
+      failed: 4, quotaLimited: 1, safetyIntercepted: 1 },
+    direct: { ...emptyGrowthFunnel(), visits: 32, readingStarts: 12, readingCompletions: 8,
+      resultViews: 7, resultSessions: 6, feedbackSubmissions: 5, feedbackSessions: 5 },
+  };
+  const growthFunnel = emptyGrowthFunnel();
+  const selected = Object.entries(stats).filter(([key]) => !source || key === source);
+  for (const [, counts] of selected) {
+    for (const key of Object.keys(growthFunnel) as (keyof typeof growthFunnel)[]) {
+      growthFunnel[key] += counts[key];
+    }
+  }
   return {
-    visits: 0,
-    readingStarts: 0,
-    readingCompletions: 0,
-    feedbackSubmissions: 0,
+    growthFunnel,
+    growthBySource: Object.fromEntries(selected),
+    growthByEntry: Object.fromEntries(selected.map(([key, counts]) => [
+      key === "direct" ? "ritual" : "home",
+      { ...counts, visits: key === "direct" ? 12 : counts.flippedSessions },
+    ] as const)),
+    availableSources: Object.keys(stats),
+    selectedSource: source || null,
+    excludedVisits: 0,
   };
 }
 
-function incrementGrowthFunnel(
-  funnel: GrowthFunnelCounts,
-  eventType: GrowthEventType,
-) {
-  if (eventType === "page_view") funnel.visits++;
-  if (eventType === "reading_started") funnel.readingStarts++;
-  if (eventType === "reading_completed") funnel.readingCompletions++;
-  if (eventType === "feedback_submitted") funnel.feedbackSubmissions++;
-}
-
-export function summarizeGrowthEvents(events: GrowthEventRow[]) {
-  const growthFunnel = createEmptyGrowthFunnel();
-  const growthBySource: Record<string, GrowthFunnelCounts> = {};
-
-  for (const event of events) {
-    const source = event.utm_source?.trim().toLowerCase() || "direct";
-    incrementGrowthFunnel(growthFunnel, event.event_type);
-    growthBySource[source] ??= createEmptyGrowthFunnel();
-    incrementGrowthFunnel(growthBySource[source], event.event_type);
-  }
-
-  return { growthFunnel, growthBySource };
-}
-
-export async function getAdminSummary(days: number = 1) {
+export async function getAdminSummary(days: number = 1, source?: string) {
   await requireBetaTesterAccess("admin");
 
   const windowDays = Math.max(1, Math.floor(days));
@@ -170,26 +175,7 @@ export async function getAdminSummary(days: number = 1) {
         "too_agreeable": 5,
         "did_not_answer": 3,
       },
-      growthFunnel: {
-        visits: 132,
-        readingStarts: 74,
-        readingCompletions: 58,
-        feedbackSubmissions: 36,
-      },
-      growthBySource: {
-        douyin: {
-          visits: 100,
-          readingStarts: 62,
-          readingCompletions: 50,
-          feedbackSubmissions: 31,
-        },
-        direct: {
-          visits: 32,
-          readingStarts: 12,
-          readingCompletions: 8,
-          feedbackSubmissions: 5,
-        },
-      },
+      ...mockGrowthSummary(source),
     };
   }
 
@@ -209,7 +195,7 @@ export async function getAdminSummary(days: number = 1) {
     { data: encyclopediaEventRows, error: encyclopediaEventError },
     { data: feedbackRows, error: feedbackError },
     { data: tokenRows, error: tokenError },
-    { data: growthRows, error: growthError },
+    growthRows,
   ] = await Promise.all([
     adminClient
       .from("reading_events")
@@ -232,11 +218,7 @@ export async function getAdminSummary(days: number = 1) {
       .gte("usage_day", sinceDay)
       .lte("usage_day", usageDay)
       .limit(windowDays),
-    adminClient
-      .from("growth_events")
-      .select("event_type, utm_source")
-      .gte("created_at", since)
-      .limit(10000),
+    loadGrowthEvents(adminClient, since),
   ]);
 
   if (
@@ -244,7 +226,6 @@ export async function getAdminSummary(days: number = 1) {
     || encyclopediaEventError
     || feedbackError
     || tokenError
-    || growthError
   ) {
     throw new ReadingServiceError(
       "provider_unavailable",
@@ -257,8 +238,6 @@ export async function getAdminSummary(days: number = 1) {
   const encyclopediaEvents = (encyclopediaEventRows ?? []) as EncyclopediaEventRow[];
   const feedback = (feedbackRows ?? []) as FeedbackRow[];
   const tokens = (tokenRows ?? []) as DailyTokenRow[];
-  const growthEvents = (growthRows ?? []) as GrowthEventRow[];
-  const { growthFunnel, growthBySource } = summarizeGrowthEvents(growthEvents);
 
   const registeredUsers = new Set<string>();
   const guestUsers = new Set<string>();
@@ -353,7 +332,6 @@ export async function getAdminSummary(days: number = 1) {
       initialSuccess > 0 ? Math.min(1, finalSuccess / initialSuccess) : 0,
     feedbackCount: feedback.length,
     feedbackByLabel,
-    growthFunnel,
-    growthBySource,
+    ...summarizeGrowthEvents(growthRows, source),
   };
 }

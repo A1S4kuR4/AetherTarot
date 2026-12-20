@@ -215,11 +215,12 @@ export function ConfigurationPane({
           >
             {quickButtonLabel}
           </button>
-          <p className="new-reading-quick-help">不用写问题，30 秒看当下状态</p>
+          <p className="new-reading-quick-help">可以先看本地牌义提示</p>
         </div>
       </div>
       <p className="new-reading-quota-note">
-        免费内测 · 游客每日可完成 {anonymousDailyReadingLimit} 次完整解读；追问整合不重复计次
+        免费内测 · 游客每日可完成 {anonymousDailyReadingLimit} 次完整解读，追问整合不重复计次。{" "}
+        <a href="/privacy" target="_blank" rel="noopener noreferrer" className="underline underline-offset-4">使用与隐私说明</a>
       </p>
     </section>
   );

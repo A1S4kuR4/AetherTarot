@@ -615,7 +615,7 @@ async function revealQuickDrawAndStartDeepReading(page: Page) {
   const revealButton = page.getByRole("button", { name: "翻开牌面", exact: true });
   await expect(revealButton).toBeEnabled({ timeout: 3000 });
   await revealButton.click();
-  await page.getByRole("button", { name: "开启深度解读" }).click();
+  await page.getByRole("button", { name: "继续看这张牌的 AI 解读" }).click();
 }
 
 async function expectChapterSequence(page: Page, numerals: string[]) {
@@ -1058,13 +1058,12 @@ test.describe("AetherTarot smoke flow", () => {
   test("restores an active quick reading draft after reload during generation", async ({
     page,
   }) => {
-    let readingRequestCount = 0;
-
+    const requests: unknown[] = [];
+    let release!: () => void;
+    const firstResponse = new Promise<void>((resolve) => { release = resolve; });
     await page.route("**/api/reading", async (route) => {
-      readingRequestCount += 1;
-      await new Promise((resolve) => {
-        setTimeout(resolve, 1500);
-      });
+      requests.push(route.request().postDataJSON());
+      if (requests.length === 1) await firstResponse;
       await route.continue();
     });
 
@@ -1078,13 +1077,19 @@ test.describe("AetherTarot smoke flow", () => {
     await expect(page).toHaveURL(/\/reading$/, { timeout: 10000 });
     await expect(page.getByText("正在确认访问与本次牌阵…")).toBeVisible();
 
-    await page.reload({ waitUntil: "domcontentloaded" });
+    try {
+      await expect.poll(() => requests.length).toBe(1);
+      await page.reload({ waitUntil: "domcontentloaded" });
+    } finally {
+      release();
+    }
     await waitForReadingHydration(page);
 
     await expect(page).toHaveURL(/\/reading$/);
     await expect(page.getByText(`"${question}"`)).toBeVisible();
     await expectReadingQuickReady(page);
-    expect(readingRequestCount).toBeGreaterThanOrEqual(2);
+    expect(requests).toHaveLength(2);
+    expect(requests[1]).toEqual(requests[0]);
   });
 
   test("quick reading remains a single-card mirror after another spread is selected", async ({ page }) => {
@@ -1602,7 +1607,7 @@ test.describe("AetherTarot smoke flow", () => {
 
     const snapContainer = page.getByTestId("home-snap-container");
     await expectDocumentFitsViewport(page);
-    await expect(page.getByRole("heading", { name: "万物皆有回声" })).toBeInViewport();
+    await expect(page.getByRole("heading", { name: /看见此刻的自己/ })).toBeInViewport();
 
     await snapContainer.dispatchEvent("wheel", { deltaY: 900 });
     await page.waitForTimeout(800);
@@ -1629,9 +1634,7 @@ test.describe("AetherTarot smoke flow", () => {
       await gotoAppRoute(page, "/");
 
       await expectNoHorizontalOverflow(page);
-      const mobileHomeCta = page
-        .getByTestId("home-scroll-cue")
-        .getByRole("link", { name: /进入仪式场域/ });
+      const mobileHomeCta = page.getByRole("link", { name: "我有一个具体的问题" });
       await expect(mobileHomeCta).toHaveAttribute("href", "/new");
 
       const knowledgeHeading = page.getByRole("heading", { name: "灵魂的 78 个切面" });
@@ -1654,9 +1657,7 @@ test.describe("AetherTarot smoke flow", () => {
     await expect(page.locator("[data-route-motion='reduced']")).toBeVisible();
     await expectNoHorizontalOverflow(page);
 
-    await page
-      .getByTestId("home-scroll-cue")
-      .getByRole("link", { name: /进入仪式场域/i })
+    await page.getByRole("link", { name: "我有一个具体的问题" })
       .click();
     await expect(page).toHaveURL(/\/new$/);
     await expect(page.locator("[data-route-motion='reduced']")).toBeVisible();
@@ -1759,9 +1760,7 @@ test.describe("AetherTarot smoke flow", () => {
     await expect(menuButton).toHaveAttribute("aria-expanded", "false");
     await expect(backdrop).toHaveClass(/opacity-0/);
 
-    await page
-      .getByTestId("home-scroll-cue")
-      .getByRole("link", { name: /进入仪式场域/i })
+    await page.getByRole("link", { name: "我有一个具体的问题" })
       .click();
     await expect(page).toHaveURL(/\/new$/);
     await expect(page.getByPlaceholder("今天，你想向内心询问什么？")).toBeVisible();

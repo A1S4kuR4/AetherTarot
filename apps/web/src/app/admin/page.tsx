@@ -77,13 +77,25 @@ function SummaryCard({
   );
 }
 
-function GrowthFunnelTable({ summary }: { summary: AdminSummary }) {
+function rate(numerator: number, denominator: number) {
+  return denominator ? `${(100 * numerator / denominator).toFixed(1)}%` : "暂无样本";
+}
+
+const ENTRY_LABELS: Record<string, string> = {
+  home: "首页快抽", new: "提问页快抽", ritual: "完整仪式", legacy: "早期流程",
+};
+
+function GrowthFunnelTable({ summary, currentWindow }: { summary: AdminSummary; currentWindow: string }) {
+  const total = summary.growthFunnel;
   const sourceRows = Object.entries(summary.growthBySource).sort(
     (a, b) => b[1].visits - a[1].visits,
   );
+  const entries = Object.entries(summary.growthByEntry);
+  const quickResults = entries.reduce((sum, [key, counts]) =>
+    sum + (key === "home" || key === "new" ? counts.resultViews : 0), 0);
 
   return (
-    <section className="reading-card mt-8 overflow-hidden">
+    <section id="growth" className="reading-card mt-8 scroll-mt-24 overflow-hidden">
       <div className="flex flex-col gap-3 border-b border-paper-border/60 pb-6 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <div className="flex items-center gap-3">
@@ -92,50 +104,93 @@ function GrowthFunnelTable({ summary }: { summary: AdminSummary }) {
             </div>
             <h2 className="font-serif text-2xl font-medium text-ink">运营来源漏斗</h2>
           </div>
-          <p className="mt-3 text-xs leading-relaxed text-text-muted">
-            依据首方 UTM 归因统计；“douyin”代表带有 utm_source=douyin 的访问。
+          <p className="mt-3 text-sm leading-relaxed text-text-muted">
+            按本时段到站会话的 UTM 来源统计，已排除 {summary.excludedVisits} 次内部测试访问。来源筛选仅影响本节。
           </p>
         </div>
+        <form action="/admin#growth" className="flex max-w-full items-center gap-2 text-sm">
+          <input type="hidden" name="window" value={currentWindow} />
+          <select
+            aria-label="运营来源"
+            name="source"
+            defaultValue={summary.selectedSource ?? ""}
+            className="min-h-11 min-w-0 max-w-44 rounded-lg border border-paper-border bg-paper px-2 text-ink"
+          >
+            <option value="">全部来源</option>
+            {summary.availableSources.map((source) => (
+              <option key={source} value={source}>{source === "direct" ? "直接访问" : source}</option>
+            ))}
+          </select>
+          <button className="min-h-11 shrink-0 rounded-lg border border-paper-border px-3 text-ink hover:bg-paper-muted" type="submit">
+            筛选
+          </button>
+        </form>
       </div>
 
-      <div className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <SummaryCard label="访问" value={summary.growthFunnel.visits} />
-        <SummaryCard label="开始解读" value={summary.growthFunnel.readingStarts} />
-        <SummaryCard label="完成解读" value={summary.growthFunnel.readingCompletions} />
-        <SummaryCard label="提交反馈" value={summary.growthFunnel.feedbackSubmissions} />
-      </div>
-
-      <div className="mt-6 overflow-x-auto rounded-xl border border-paper-border/60">
+      <dl className="mt-5 grid gap-5 text-sm text-text-body sm:grid-cols-3">
+        <div>
+          <dt>到站后翻牌</dt>
+          <dd className="mt-1 font-medium tabular-nums text-ink">
+            {total.flippedSessions} / {total.visits} 会话 · {rate(total.flippedSessions, total.visits)}
+          </dd>
+        </div>
+        <div>
+          <dt>翻牌后看到 AI 正文</dt>
+          <dd className="mt-1 font-medium tabular-nums text-ink">
+            {quickResults} / {total.flips} 次快抽 · {rate(quickResults, total.flips)}
+          </dd>
+        </div>
+        <div>
+          <dt>看到 AI 正文后反馈</dt>
+          <dd className="mt-1 font-medium tabular-nums text-ink">
+            {total.feedbackSessions} / {total.resultSessions} 会话 · {rate(total.feedbackSessions, total.resultSessions)}
+          </dd>
+        </div>
+      </dl>
+      <p className="mt-3 text-xs leading-relaxed text-text-muted">
+        同一会话只计一次，跨设备访问可能重复。下表按流程去重，访问和翻牌会话两列按会话去重。
+      </p>
+      <div className="mt-5 overflow-x-auto rounded-xl border border-paper-border/60" role="region" aria-label="来源及入口明细，可横向滚动" tabIndex={0}>
         {sourceRows.length === 0 ? (
           <p className="px-5 py-8 text-center text-sm text-text-muted">暂无来源数据</p>
         ) : (
-          <table className="w-full min-w-[640px] border-collapse text-left text-sm">
-            <caption className="sr-only">按 UTM 来源拆分的访问和解读转化数据</caption>
-            <thead className="bg-paper-muted/70 text-xs uppercase tracking-wider text-text-muted">
-              <tr>
-                <th scope="col" className="px-5 py-3 font-semibold">来源</th>
-                <th scope="col" className="px-5 py-3 font-semibold">访问</th>
-                <th scope="col" className="px-5 py-3 font-semibold">开始解读</th>
-                <th scope="col" className="px-5 py-3 font-semibold">完成解读</th>
-                <th scope="col" className="px-5 py-3 font-semibold">提交反馈</th>
-              </tr>
-            </thead>
-            <tbody>
-              {sourceRows.map(([source, funnel]) => (
-                <tr key={source} className="border-t border-paper-border/50 text-text-body">
-                  <th scope="row" className="px-5 py-3 font-medium text-ink">
-                    {source === "direct" ? "直接访问" : source}
-                  </th>
-                  <td className="px-5 py-3 tabular-nums">{funnel.visits}</td>
-                  <td className="px-5 py-3 tabular-nums">{funnel.readingStarts}</td>
-                  <td className="px-5 py-3 tabular-nums">{funnel.readingCompletions}</td>
-                  <td className="px-5 py-3 tabular-nums">{funnel.feedbackSubmissions}</td>
+          <table className="w-full whitespace-nowrap text-right text-sm tabular-nums">
+            <caption className="sr-only">按 UTM 来源及流程入口分别统计</caption>
+            {[
+              { title: "来源", rows: sourceRows },
+              { title: "入口", rows: entries },
+            ].map(({ title, rows }) => rows.length > 0 && (
+              <tbody key={title}>
+                <tr className="bg-paper-muted text-xs text-text-body">
+                  <th scope="col" className="sticky left-0 bg-paper-muted px-3 py-3 text-left">{title}</th>
+                  {["访问", "翻牌会话", "翻牌", "本地可见", "开始解读", "生成完成", "正文可见", "提交反馈", "生成图片", "下载", "系统分享"].map((label) => (
+                    <th key={label} scope="col" className="px-3 py-3 font-medium">{label}</th>
+                  ))}
                 </tr>
-              ))}
-            </tbody>
+                {rows.map(([key, counts]) => (
+                  <tr key={key} className="border-t border-paper-border/50 text-text-body">
+                    <th scope="row" className="sticky left-0 min-w-24 max-w-40 whitespace-normal break-all bg-paper-raised px-3 py-3 text-left font-medium text-ink">
+                      {title === "入口" ? ENTRY_LABELS[key] : key === "direct" ? "直接访问" : key}
+                    </th>
+                    {[counts.visits, counts.flippedSessions, counts.flips, counts.localViews, counts.readingStarts,
+                      counts.readingCompletions, counts.resultViews, counts.feedbackSubmissions, counts.images,
+                      counts.downloads, counts.shares].map((value, index) => (
+                      <td key={index} className="px-3 py-3">{value}</td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            ))}
           </table>
         )}
       </div>
+      <p className="mt-4 text-sm leading-relaxed text-text-body">
+        请求失败 {total.failed} 次 · 额度或频率受限 {total.quotaLimited} 次 · 安全拦截 {total.safetyIntercepted} 次。
+        同一流程每类只记一次，重试成功后仍保留异常记录。
+      </p>
+      <p className="mt-2 text-xs leading-relaxed text-text-muted">
+        入口仅统计发起对应流程的会话，一次访问可进入多个入口。系统分享只统计操作完成，分享回流请查看 share 来源的访问数。
+      </p>
     </section>
   );
 }
@@ -343,7 +398,7 @@ function AdminSummaryView({
         </div>
       </section>
 
-      <GrowthFunnelTable summary={summary} />
+      <GrowthFunnelTable summary={summary} currentWindow={currentWindow} />
     </div>
   );
 }
@@ -359,7 +414,8 @@ export default async function AdminPage(props: {
   let isForbidden = false;
 
   try {
-    summary = await getAdminSummary(days);
+    const source = typeof searchParams.source === "string" ? searchParams.source : undefined;
+    summary = await getAdminSummary(days, source);
   } catch (error) {
     if (isReadingServiceError(error) && error.code === "unauthorized") {
       redirect("/login?next=/admin");

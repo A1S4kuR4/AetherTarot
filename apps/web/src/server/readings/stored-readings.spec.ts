@@ -106,7 +106,7 @@ describe("stored readings service", () => {
     vi.clearAllMocks();
   });
 
-  it("upserts repeated user and reading ids instead of inserting duplicate records", async () => {
+  it("ignores replayed account entries so a late retry cannot overwrite notes", async () => {
     const query = createQueryMock();
     mocks.createAdminClient.mockReturnValue({
       from: vi.fn(() => query),
@@ -120,7 +120,7 @@ describe("stored readings service", () => {
         user_id: USER_ID,
         reading_id: "reading-1",
       }),
-      { onConflict: "user_id,reading_id" },
+      { onConflict: "user_id,reading_id", ignoreDuplicates: true },
     );
     expect(query.insert).not.toHaveBeenCalled();
   });

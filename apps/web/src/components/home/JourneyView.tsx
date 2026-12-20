@@ -3,17 +3,18 @@ import { useState, useMemo } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { useRouter } from "next/navigation";
 import type { ReadingHistoryEntry } from "@aethertarot/shared-types";
+import { HistoryStatus } from "@/components/history/HistoryStatus";
 import { useReading } from "@/context/ReadingContext";
 import { cn } from "@/lib/utils";
 import LegacyIcon from "@/components/ui/LegacyIcon";
 
 export default function JourneyView() {
   const router = useRouter();
-  const { history, selectHistoryReading, continueFromHistoryReading } = useReading();
+  const { history, historyStatus, selectHistoryReading, continueFromHistoryReading } = useReading();
   const [viewMode, setViewMode] = useState<"timeline" | "themes">("timeline");
 
   const themeClusters = useMemo(() => {
-    const clusters: Record<string, ReadingHistoryEntry[]> = {};
+    const clusters: Record<string, ReadingHistoryEntry[]> = Object.create(null);
     history.forEach((entry) => {
       entry.reading.themes.forEach((theme) => {
         if (!clusters[theme]) {
@@ -102,6 +103,7 @@ export default function JourneyView() {
           </button>
         </div>
 
+        <HistoryStatus />
         {history.length > 0 ? (
           <AnimatePresence mode="wait">
             {viewMode === "timeline" ? (
@@ -160,7 +162,7 @@ export default function JourneyView() {
               </motion.div>
             )}
           </AnimatePresence>
-        ) : (
+        ) : historyStatus === "ready" ? (
           <div className="border-y border-paper-border py-20 text-center">
             <LegacyIcon
               name="auto_awesome"
@@ -172,7 +174,7 @@ export default function JourneyView() {
               你还没有在这里留下过印记。
             </p>
           </div>
-        )}
+        ) : null}
       </section>
     </div>
   );
@@ -317,4 +319,3 @@ function ThemeClusterCard({
     </motion.div>
   );
 }
-

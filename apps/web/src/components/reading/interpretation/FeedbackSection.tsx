@@ -44,7 +44,7 @@ export function FeedbackSection({
             <button
               key={option.value}
               type="button"
-              disabled={isSubmitted}
+              disabled={isSubmitted || isSubmitting}
               aria-pressed={isSelected}
               onClick={() => onToggleLabel(option.value)}
               className={cn(
@@ -64,7 +64,7 @@ export function FeedbackSection({
         name="feedback_note"
         value={note}
         onChange={(event) => onNoteChange(event.target.value)}
-        disabled={isSubmitted}
+        disabled={isSubmitted || isSubmitting}
         autoComplete="off"
         aria-label="反馈补充（可选）"
         placeholder="可选：哪里准确、哪里模板、哪里太迎合？"
@@ -75,7 +75,7 @@ export function FeedbackSection({
           type="checkbox"
           name="feedback_replay_consent"
           checked={replayConsent}
-          disabled={isSubmitted}
+          disabled={isSubmitted || isSubmitting}
           onChange={(event) => onReplayConsentChange(event.target.checked)}
           className="mt-1"
         />

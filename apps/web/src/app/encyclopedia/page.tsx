@@ -1,4 +1,5 @@
 import EncyclopediaView from "@/components/encyclopedia/EncyclopediaView";
+import { publicPageMetadata } from "@/lib/site-metadata";
 import { isEncyclopediaQueryEnabled } from "@/server/beta/config";
 import { getEncyclopediaCoverageSummary } from "@/server/encyclopedia/coverage";
 import { loadEncyclopediaWikiPages } from "@/server/encyclopedia/wiki";
@@ -8,6 +9,7 @@ import {
 } from "@/server/encyclopedia/wiki-summary";
 
 export const dynamic = "force-dynamic";
+export const metadata = publicPageMetadata("/encyclopedia");
 
 type EncyclopediaSearchParams = Promise<
   Record<string, string | string[] | undefined>

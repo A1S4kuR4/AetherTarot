@@ -12,6 +12,7 @@ import type { DrawnCard, TarotCard } from "@aethertarot/shared-types";
 import CardImage from "@/components/ui/CardImage";
 import LegacyIcon from "@/components/ui/LegacyIcon";
 import { CARD_BACK_IMAGE } from "@/constants";
+import { useUnsavedWarning } from "@/lib/use-unsaved-warning";
 import { useReading } from "@/context/ReadingContext";
 import { cn } from "@/lib/utils";
 import {
@@ -93,6 +94,7 @@ export default function RitualView() {
   const shouldReduceMotion = useReducedMotion() ?? false;
   const [rawIntroPhase, setIntroPhase] = useState<IntroPhase>("flying");
   const introPhase: IntroPhase = shouldReduceMotion ? "done" : rawIntroPhase;
+  useUnsavedWarning(drawnCards.length > 0 && drawnCards.length < (selectedSpread?.positions.length ?? 0));
   const drawnCardsRef = useRef<DrawnCard[]>([]);
   const deckRef = useRef<TarotCard[]>(deck);
   const revealScheduledRef = useRef(false);
@@ -808,7 +810,9 @@ export default function RitualView() {
           {nextPosition ? `当前槽位 · ${nextPosition.name}` : "就绪 · READY"}
         </span>
         <span className="ritual-note-text">
-          {nextPosition ? nextPosition.description : "全部位置已归位，可以揭示牌阵。"}
+          {nextPosition
+            ? drawnCards.length ? "尚未抽完，刷新或离开会丢失已抽牌面。" : nextPosition.description
+            : "全部位置已归位，可以揭示牌阵。"}
         </span>
       </div>
 

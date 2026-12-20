@@ -349,7 +349,7 @@ This is the product’s visual centerpiece.
 - Desktop: horizontal nav with restrained spacing
 - Mobile: sheet/drawer with clear hierarchy
 - Use sans labels at 13–14px
-- Home / Journey / Encyclopedia should be easy to scan; `/new` may be reached from the primary Home CTA
+- Home, Journey and Encyclopedia should be easy to scan. Visitors reach `/new` from the inline question link or the final chapter.
 
 #### Step Navigation
 For `/new -> /ritual -> /reveal -> /reading`
@@ -430,7 +430,7 @@ The product should breathe.
 #### Home
 - calm narrative hub
 - brand, education, and intention calibration first
-- primary CTA leads into `/new`
+- the primary action opens 当下之镜 locally. An inline secondary link leads to `/new` and never floats over other controls
 - show the next ritual path without placing the full question composer here
 
 #### New / Ritual Initializer
@@ -589,7 +589,7 @@ Motion is essential, but it must be emotionally aligned.
 
 ### Home
 - warm editorial four-part narrative: introduction, symbolic knowledge, reflective mindset, and final gate
-- no full question composer; the page establishes intent before handing off to `/new`
+- the opening chapter pairs the real card back with one local draw action and an inline question link to `/new`. Render the same public cover during session resolution, without personal state
 - desktop uses one-section-at-a-time snap navigation, while mobile and low-height viewports use natural scrolling
 - the final gate keeps `/new` and `/journey` distinct so starting a reading and revisiting history do not compete
 
@@ -656,7 +656,7 @@ Always ask:
 ### Route-Level Prompt Shortcuts
 
 #### Home
-“Use warm parchment surfaces, serif hero typography, soft bordered cards, and a clear primary path into the ritual initializer.”
+“Pair warm parchment and a serif opening with the real deck back. Let visitors draw one card or follow a quiet text link into the ritual initializer.”
 
 #### New / Ritual Initializer
 “Use a focused paper-mode manuscript workspace with a reflective question pane, editorial configuration column, spread selection, reader profile controls, and calm safety microcopy. Reserve midnight mode for the subsequent ritual and reveal stages.”

@@ -6,7 +6,6 @@ import { useSession } from "next-auth/react";
 import { getAllSpreads } from "@aethertarot/domain-tarot";
 import type { AgentProfile, DrawSource, DrawnCard, QuestionType, ReadingHistoryEntry } from "@aethertarot/shared-types";
 import { drawCardsForSpread } from "@/lib/tarotDraw";
-import { buildLocalQuickAnalysis, type QuickAnalysis } from "@/lib/quickAnalysis";
 import { beginGrowthReadingFlow } from "@/lib/growth-attribution";
 import QuickDrawOverlay from "@/components/home/QuickDrawOverlay";
 import { captureBurnSnapshot } from "@/components/transition/captureBurnSnapshot";
@@ -38,6 +37,7 @@ const MAJOR_DECISION_TERM_REGEX =
 const QUESTION_DRAFT_SAVE_DELAY_MS = 1_000;
 
 const spreads = getAllSpreads();
+const singleSpread = spreads.find((spread) => spread.id === "single");
 
 const PROMPT_CATEGORIES = [
   { id: "all", label: "全部" },
@@ -48,9 +48,9 @@ const PROMPT_CATEGORIES = [
 ];
 
 const AGENT_PROFILES: AgentProfileOption[] = [
-  { id: "standard", name: "日常塔罗师", subtitle: "用自然语言理解牌面与你的处境", description: "适合大多数感情、事业和自我探索问题。", badge: "推荐" },
-  { id: "sober", name: "深度塔罗师", subtitle: "从多角度深入分析复杂问题", description: "适合多牌阵、需要梳理多重因素或验证假设的议题。", badge: "深度分析" },
-  { id: "lite", name: "快速塔罗师", subtitle: "快速看懂当前最值得关注的一点", description: "适合简单问题或快速抽牌。", badge: "快速体验" },
+  { id: "standard", name: "日常塔罗师", subtitle: "先读牌，再结合你的回答梳理问题", description: "适合愿意补充背景、聊聊近况的时候。", badge: "推荐" },
+  { id: "sober", name: "深度塔罗师", subtitle: "通过追问辨别假设与现实条件", description: "适合有多重顾虑、想仔细权衡的复杂问题。", badge: "深度分析" },
+  { id: "lite", name: "快速塔罗师", subtitle: "一次解读，聚焦一个重点", description: "无需回答追问，适合想先理清一点思绪的时候。", badge: "快速体验" },
 ];
 
 const DRAW_SOURCES: DrawSourceOption[] = [
@@ -112,9 +112,7 @@ export function NewReadingWorkspace({
   const [memoryClearMessage, setMemoryClearMessage] = useState<string | null>(null);
   const [draftStatus, setDraftStatus] = useState<"restored" | "saved" | null>(null);
   const [showScrollHint, setShowScrollHint] = useState(false);
-  const [isQuickDrawOverlayOpen, setIsQuickDrawOverlayOpen] = useState(false);
   const [quickDrawnCard, setQuickDrawnCard] = useState<DrawnCard | null>(null);
-  const [quickAnalysis, setQuickAnalysis] = useState<QuickAnalysis | null>(null);
   const restoredQuestionDraftIdentityRef = useRef<string | null>(null);
   const isQuestionDraftCommitted = useRef(false);
   const pendingIgnitionRef = useRef<BurnIgnition | null>(null);
@@ -134,7 +132,7 @@ export function NewReadingWorkspace({
   const startButtonLabel = navigationMode === "ritual"
     ? drawSource === "offline_manual" ? "正在进入录入..." : "正在进入仪式..."
     : drawSource === "offline_manual" ? "按住确认，进入录入 →" : "按住确认，进入抽牌 →";
-  const quickButtonLabel = navigationMode === "quick" ? "正在生成轻量解读..." : "当下之镜 →";
+  const quickButtonLabel = navigationMode === "quick" ? "正在进入单牌解读…" : "当下之镜 →";
   const draftIdentityKey = sessionStatus === "authenticated" && session?.user?.id
     ? `account:${session.user.id}`
     : "guest";
@@ -282,20 +280,9 @@ export function NewReadingWorkspace({
   };
 
   const openQuickDrawOverlay = () => {
-    if (isQuickDrawOverlayOpen || isNavigationPending) return;
-
-    const allSpreadsList = getAllSpreads();
-    const singleSpread = allSpreadsList.find((s) => s.id === "single") ?? allSpreadsList[0];
-
-    if (!singleSpread) return;
-
-    const cards = drawCardsForSpread(singleSpread.positions);
-    if (cards.length !== singleSpread.positions.length || !cards[0]) return;
-
-    const card = cards[0];
-    setQuickDrawnCard(card);
-    setQuickAnalysis(buildLocalQuickAnalysis(card));
-    setIsQuickDrawOverlayOpen(true);
+    if (quickDrawnCard || isNavigationPending || !singleSpread) return;
+    const [card] = drawCardsForSpread(singleSpread.positions);
+    if (card) setQuickDrawnCard(card);
   };
 
   const requestStart = (mode: "ritual" | "quick", ignition: BurnIgnition | null = null) => {
@@ -344,26 +331,19 @@ export function NewReadingWorkspace({
   };
 
   const handleQuickDrawModalClose = () => {
-    setIsQuickDrawOverlayOpen(false);
     setQuickDrawnCard(null);
-    setQuickAnalysis(null);
   };
 
-  const handleQuickDrawModalDeepReading = () => {
-    if (!quickDrawnCard || isNavigationPending) return;
-
-    setIsQuickDrawOverlayOpen(false);
-    const allSpreadsList = getAllSpreads();
-    const singleSpread = allSpreadsList.find((s) => s.id === "single") ?? allSpreadsList[0];
-
-    if (!singleSpread) return;
+  const handleQuickDrawModalDeepReading = (flowId: string | null) => {
+    if (!quickDrawnCard || isNavigationPending || !singleSpread) return;
+    setQuickDrawnCard(null);
 
     const effectiveQuestion = question.trim() || "我还不知道具体要问什么，请抽取我当下最需要看见的状态。";
     setQuestion(effectiveQuestion);
     setAgentProfile("lite");
     setDrawSource("digital_random");
     setSelectedSpread(singleSpread);
-    beginGrowthReadingFlow();
+    beginGrowthReadingFlow(flowId);
     completeRitual([quickDrawnCard]);
     clearCommittedQuestionDraft();
     setNavigationMode("quick");
@@ -548,9 +528,8 @@ export function NewReadingWorkspace({
       ) : null}
 
       <QuickDrawOverlay
-        isOpen={isQuickDrawOverlayOpen}
+        origin="new"
         drawnCard={quickDrawnCard}
-        quickAnalysis={quickAnalysis}
         triggerRef={quickButtonRef}
         onClose={handleQuickDrawModalClose}
         onDeepReading={handleQuickDrawModalDeepReading}

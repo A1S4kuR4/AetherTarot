@@ -25,17 +25,17 @@ export default function KnowledgeSection() {
           <div className="max-w-[44rem] font-serif text-lg leading-[1.9] text-text-body">
             <h3 className="mb-4 font-serif text-2xl font-semibold text-ink">大阿尔卡纳 · Major Arcana</h3>
             <p className="mb-9">
-              由 22 张具有深度原型的牌组成。它们描绘的是从“愚人”到“世界”的灵魂旅程，象征着生命中重大的转折点、精神课题与核心命运。
+              从「愚者」到「世界」，22 张牌描绘了出发、选择、改变与完成。你可以从画面里找一处熟悉的细节，想想自己正走到哪里。
             </p>
             <h3 className="mb-4 font-serif text-2xl font-semibold text-ink">小阿尔卡纳 · Minor Arcana</h3>
             <p>
-              由 56 张牌组成，对应四种元素。它们反映的是我们日常生活的纹理：工作、情感、思想与物质。它们是灵魂在现实尘埃中的具体舞动。
+              另外 56 张牌分为四组，贴近日常生活。同一件烦心事，可以从行动、感受、想法和手边的资源四个角度看一看。
             </p>
           </div>
           <aside className="space-y-8 self-start lg:mt-2">
             <div className="border-l border-terracotta pl-4 font-serif text-sm italic leading-relaxed text-terracotta">
               <span className="mb-1 block font-mono text-[0.7rem] not-italic font-semibold tracking-[0.12em]">MAJOR ARCANA</span>
-              原型 / 命运 / 课题 / 转折
+              出发 / 选择 / 改变 / 完成
             </div>
             <div className="border-l border-terracotta pl-4 font-serif text-sm italic leading-relaxed text-terracotta">
               <span className="mb-1 block font-mono text-[0.7rem] not-italic font-semibold tracking-[0.12em]">MINOR ARCANA</span>

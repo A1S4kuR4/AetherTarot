@@ -1,12 +1,15 @@
 import type { Metadata } from "next";
 import { SessionProvider } from "next-auth/react";
 import AppShell from "@/components/layout/AppShell";
+import { BRAND, BRAND_NAME } from "@/lib/brand";
+import { SITE_ORIGIN } from "@/lib/site-metadata";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "AetherTarot",
-  description:
-    "灵语塔罗 App Router 前端骨架，承载提问、仪式、揭示、解读与历史回看流程。",
+  metadataBase: new URL(SITE_ORIGIN),
+  title: BRAND_NAME,
+  description: BRAND.description,
+  robots: { index: false, follow: false, noarchive: true, nosnippet: true },
 };
 
 export default function RootLayout({

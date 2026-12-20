@@ -143,20 +143,16 @@ export function parseReadingDraftSnapshot(
 
   const selectedSpread = options.findSpreadById(spreadId);
 
-  if (!selectedSpread) {
-    return null;
-  }
-
-  const requestCards = parsed.drawnCards.map(parseDrawnCard);
-
-  if (requestCards.some((card) => card === null)) {
+  if (!selectedSpread || parsed.drawnCards.length !== selectedSpread.positions.length) {
     return null;
   }
 
   const drawnCards: DrawnCard[] = [];
+  const seen = new Set<string>();
 
-  for (const requestCard of requestCards) {
-    if (!requestCard) {
+  for (const [index, position] of selectedSpread.positions.entries()) {
+    const requestCard = parseDrawnCard(parsed.drawnCards[index]);
+    if (!requestCard || requestCard.positionId !== position.id || seen.has(requestCard.cardId)) {
       return null;
     }
 
@@ -166,6 +162,7 @@ export function parseReadingDraftSnapshot(
       return null;
     }
 
+    seen.add(requestCard.cardId);
     drawnCards.push({
       positionId: requestCard.positionId,
       card,

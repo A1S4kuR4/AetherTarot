@@ -54,8 +54,8 @@ export default function Sidebar({
       <aside
         id="mobile-sidebar"
         className={cn(
-          "fixed top-0 right-0 z-[70] flex h-full w-[min(18rem,86vw)] flex-col border-l border-paper-border bg-paper-raised p-6 pt-20 shadow-2xl transition-transform duration-300 ease-out md:hidden",
-          isOpen ? "pointer-events-auto translate-x-0" : "pointer-events-none translate-x-full",
+          "fixed top-0 right-0 z-[70] flex h-full w-[min(18rem,86vw)] flex-col border-l border-paper-border bg-paper-raised p-6 pt-20 transition-transform duration-300 ease-out md:hidden",
+          isOpen ? "pointer-events-auto translate-x-0 shadow-2xl" : "pointer-events-none translate-x-full",
         )}
         aria-hidden={!isOpen}
         inert={!isOpen}

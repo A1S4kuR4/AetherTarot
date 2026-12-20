@@ -144,6 +144,23 @@ export function isReadingServiceError(
   return value instanceof ReadingServiceError;
 }
 
+/** Keep review outages distinct from generation outages without exposing reviewer diagnostics. */
+export function safetyReviewFailure(error: unknown): ReadingServiceError {
+  if (isReadingServiceError(error) && error.code === "safety_intercept") return error;
+  const retryAfter = isReadingServiceError(error) ? error.details?.retry_after_seconds : undefined;
+  return new ReadingServiceError(
+    "provider_unavailable",
+    "安全审校暂时无法完成，请稍后重试。",
+    503,
+    undefined,
+    undefined,
+    {
+      reason: "safety_review_unavailable",
+      retry_after_seconds: typeof retryAfter === "number" ? retryAfter : undefined,
+    },
+  );
+}
+
 export function isReadingGenerationError(
   value: unknown,
 ): value is ReadingGenerationError {

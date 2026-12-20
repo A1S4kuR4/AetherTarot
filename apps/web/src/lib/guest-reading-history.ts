@@ -17,23 +17,22 @@ function getBrowserLockManager(): GuestHistoryLockManager {
 export function dedupeReadingHistory(entries: ReadingHistoryEntry[]) {
   const seen = new Set<string>();
   return entries.filter((entry) => {
-    if (seen.has(entry.id)) return false;
+    if (entry.reading?.requires_followup || seen.has(entry.id)) return false;
     seen.add(entry.id);
     return true;
   });
 }
 
 export function readGuestHistory(storage: Pick<Storage, "getItem">) {
-  try {
-    const raw = storage.getItem(GUEST_HISTORY_STORAGE_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw) as unknown;
-    return Array.isArray(parsed)
-      ? dedupeReadingHistory(parsed as ReadingHistoryEntry[])
-      : [];
-  } catch {
-    return [];
+  const raw = storage.getItem(GUEST_HISTORY_STORAGE_KEY);
+  if (raw === null) return [];
+  const parsed: unknown = JSON.parse(raw);
+  // Writes read the same key under a lock. Never replace unreadable data with
+  // a list containing only the newest reading.
+  if (!Array.isArray(parsed) || parsed.some((entry) => typeof entry?.id !== "string")) {
+    throw new Error("本机历史格式异常");
   }
+  return dedupeReadingHistory(parsed as ReadingHistoryEntry[]);
 }
 
 export async function mergeGuestHistoryEntry(
@@ -44,8 +43,9 @@ export async function mergeGuestHistoryEntry(
 ) {
   return lockManager.request(GUEST_HISTORY_LOCK_NAME, () => {
     const latest = readGuestHistory(storage);
-    if (!shouldCommit()) return latest;
-    const merged = [entry, ...latest.filter((item) => item.id !== entry.id)];
+    if (!shouldCommit() || entry.reading?.requires_followup) return latest;
+    if (latest.some((item) => item.id === entry.id)) return latest;
+    const merged = [entry, ...latest];
     storage.setItem(GUEST_HISTORY_STORAGE_KEY, JSON.stringify(merged));
     return merged;
   });

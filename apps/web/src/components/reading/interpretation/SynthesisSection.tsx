@@ -1,8 +1,11 @@
 "use client";
 
+import { trackGrowthReadingVisible } from "@/lib/growth-attribution";
+import { useFirstVisible } from "@/lib/use-first-visible";
 import { ChapterNumber } from "./ChapterNumber";
 
 interface SynthesisSectionProps {
+  completedReadingId: string | null;
   synthesis: string;
   title?: string;
   chapterLabel?: string;
@@ -22,11 +25,14 @@ export function splitSynthesisParagraphs(synthesis: string): string[] {
 }
 
 export function SynthesisSection({
+  completedReadingId,
   synthesis,
   title = "串联在一起的故事",
   chapterLabel,
 }: SynthesisSectionProps) {
   const paragraphs = splitSynthesisParagraphs(synthesis);
+  // Final follow-up submission can scroll directly to this chapter.
+  const paragraphRef = useFirstVisible<HTMLParagraphElement>(completedReadingId, trackGrowthReadingVisible);
 
   return (
     <section id="reading-synthesis" className="scroll-mt-32 border-t border-paper-border pt-11">
@@ -34,7 +40,7 @@ export function SynthesisSection({
       <h2 className="reading-section-title">{title}</h2>
       <div className="reading-synthesis-body">
         {paragraphs.map((paragraph, index) => (
-          <p key={`${index}-${paragraph.slice(0, 24)}`}>{paragraph}</p>
+          <p ref={index === 0 ? paragraphRef : undefined} key={`${index}-${paragraph.slice(0, 24)}`}>{paragraph}</p>
         ))}
       </div>
     </section>

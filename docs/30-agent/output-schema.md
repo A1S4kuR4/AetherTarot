@@ -6,6 +6,12 @@
 
 ---
 
+## 请求阶段与错误恢复
+
+- `initial` 可能直接完成。仅当 `requires_followup` 为真时保留初读等待补充。整合失败后仍用该次 `initial_reading_id` 发送 `final`。同一阶段、相同内容沿用原请求 ID，修改答案须重新校验并换 ID。结果是否完成与能否展示分开处理，重大决定确认继续有效。
+- 失败按发起阶段处理。服务端限流可返回 `error.details.reason`、`retry_after_seconds` 和 `Retry-After`。在没有明确恢复时间时，不显示倒计时。并发占用允许稍后重试，初读失效或已整合时引导查看历史或重新开始。
+- `403 safety_intercept` 保留独立拦截说明。`503 provider_unavailable` 携带 `safety_review_unavailable` 表示审核暂时不可用，两种情况均不展示本地降级。未完成内容不进入已完成历史，审核诊断不进入增长统计。
+
 ## 2. 当前约束
 
 - `POST /api/reading` 成功时直接返回结构化 reading 对象，不再返回单一 `interpretation: string`
@@ -20,7 +26,7 @@
 - 前端当前按“问题与阶段 metadata → 完整牌阵 → 当下的关键启示 → 逐牌展开 → 综合深读 → 可折叠证据路径 → 带回现实 → 继续理解 → 能量构成 → 反馈与边界 → 留下手记 → 页尾操作”的呈现顺序消费结果，不应把结构化结果重新折叠为单段长文。`/reading` 只为实际可见章节连续生成 Chapter 编号；快速解读复用的综合与指引组件默认不带 Chapter 标记。
 - 前端允许从既有字段派生“此刻的核心讯息”首屏摘要，但它不是协议字段：一句核心判断来自 `synthesis` 的安全截取，行动提醒来自 `reflective_guidance`，边界提醒来自 `confidence_note`
 - 前端允许展示可折叠的“解读依据”（用户输入、牌面线索、解释连接）来降低迎合错觉；该展示仍必须保留 `cards[]`、`spread` 与 `synthesis` 的结构边界，不能反向要求 provider 输出隐藏推理过程
-- 首页「当下之镜」悬浮层的本地即时分析不是协议字段，不调用 `POST /api/reading`，也不写入历史；它只从运行时牌面数据派生短文案
+- 两处「当下之镜」按运行时牌面 ID、方向读取本地核心讯息与行动，结合牌组关键词和边界说明展示。该内容不进入协议、历史或 `POST /api/reading`。
 - `/quick-reading` 是 `lite + single + 1 card` 的前端展示变体，不新增成功 response shape；深度解读仍消费同一个 `StructuredReading`
 
 ---
@@ -164,7 +170,7 @@ Final 的安全分类不会信任 initial 时的旧结论：每次 provider 前�
 
 前端流程信标。`standard` 与 `sober` 的 initial reading 默认应为 `true`；`lite` 可为 `false` 并直接作为 completed reading 写入历史。
 
-首页「当下之镜」的深度解读使用 `lite`、单牌阵和单张抽牌；用户点击「开启深度解读」后生成的 completed initial reading 仍按本规则写入历史。悬浮层本地即时分析不属于 completed reading。
+首页点击「继续看这张牌的 AI 解读」后沿用原牌和方向，使用 `lite` 单牌。完成后按 completed initial reading 写入历史。悬浮层本地提示不属于 completed reading。
 
 ### `initial_reading_id`
 

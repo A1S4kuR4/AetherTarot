@@ -1,3 +1,5 @@
+import type { GrowthEntryPoint, GrowthEventType } from "@/lib/growth-attribution";
+
 export type Json =
   | string
   | number
@@ -391,7 +393,9 @@ export interface Database {
         Row: {
           event_id: string;
           created_at: string;
-          event_type: "page_view" | "reading_started" | "reading_completed" | "feedback_submitted";
+          event_type: GrowthEventType;
+          entry_point: GrowthEntryPoint | null;
+          flow_step: number | null;
           session_id: string;
           attribution_id: string;
           flow_id: string | null;
@@ -409,7 +413,9 @@ export interface Database {
         Insert: {
           event_id: string;
           created_at?: string;
-          event_type: "page_view" | "reading_started" | "reading_completed" | "feedback_submitted";
+          event_type: GrowthEventType;
+          entry_point?: GrowthEntryPoint | null;
+          flow_step?: number | null;
           session_id: string;
           attribution_id: string;
           flow_id?: string | null;
@@ -427,7 +433,9 @@ export interface Database {
         Update: {
           event_id?: string;
           created_at?: string;
-          event_type?: "page_view" | "reading_started" | "reading_completed" | "feedback_submitted";
+          event_type?: GrowthEventType;
+          entry_point?: GrowthEntryPoint | null;
+          flow_step?: number | null;
           session_id?: string;
           attribution_id?: string;
           flow_id?: string | null;

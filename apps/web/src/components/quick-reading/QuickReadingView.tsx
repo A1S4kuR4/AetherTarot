@@ -12,7 +12,7 @@ import { GuidanceSection } from "@/components/reading/interpretation/GuidanceSec
 import { BoundaryNote } from "@/components/reading/interpretation/BoundaryNote";
 import { ReadingFooter } from "@/components/reading/interpretation/ReadingFooter";
 import { LoadingState } from "@/components/reading/interpretation/LoadingState";
-import { ErrorState } from "@/components/reading/interpretation/ErrorState";
+import { ExpiredDraft, ErrorState } from "@/components/reading/interpretation/ErrorState";
 import { SafetyIntercept } from "@/components/reading/interpretation/SafetyIntercept";
 import { SoberCheckGate } from "@/components/reading/interpretation/SoberCheckGate";
 import { isQuickReadingState } from "@/lib/quickReadingFlow";
@@ -22,6 +22,7 @@ import {
 } from "@/components/reading/interpretation/constants";
 import { SingleCardAnalysisSection } from "./SingleCardAnalysisSection";
 import { ReadingShareDialog } from "@/components/share/ReadingShareDialog";
+import { ReadingFeedback } from "@/components/reading/interpretation/ReadingFeedback";
 import { SharePrompt } from "@/components/reading/interpretation/SharePrompt";
 
 import { getLeadSentence, uniqueStrings } from "@/components/reading/interpretation/utils";
@@ -35,7 +36,8 @@ export default function QuickReadingView() {
     drawSource,
     drawnCards,
     reading,
-    errorMessage,
+    failure,
+    expiredDraft,
     isLoading,
     isHydrated,
     safetyIntercept,
@@ -134,7 +136,7 @@ export default function QuickReadingView() {
   };
 
   useEffect(() => {
-    if (!isHydrated) {
+    if (!isHydrated || expiredDraft) {
       return;
     }
 
@@ -153,12 +155,13 @@ export default function QuickReadingView() {
       return;
     }
 
-    if (!reading && !errorMessage && !isLoading && !safetyIntercept) {
+    if (!reading && !failure && !isLoading && !safetyIntercept) {
       void interpretReading();
     }
   }, [
     drawnCards.length,
-    errorMessage,
+    expiredDraft,
+    failure,
     interpretReading,
     isHydrated,
     isLoading,
@@ -188,9 +191,11 @@ export default function QuickReadingView() {
     };
   }, [isLoading]);
 
-	  if (!isHydrated || !isQuickState || !selectedSpread || drawnCards.length === 0) {
-	    return null;
-	  }
+  if (isHydrated && expiredDraft) return <ExpiredDraft />;
+
+  if (!isHydrated || !isQuickState || !selectedSpread || drawnCards.length === 0) {
+    return null;
+  }
 
   const drawnCard = drawnCards[0];
   const readingCard = reading?.cards[0];
@@ -224,8 +229,8 @@ export default function QuickReadingView() {
             reason={safetyIntercept.reason}
             referralLinks={safetyIntercept.referral_links}
           />
-        ) : errorMessage ? (
-          <ErrorState message={errorMessage} onRetry={() => void interpretReading()} />
+        ) : failure ? (
+          <ErrorState failure={failure} drawn={drawnCard} onRetry={() => void interpretReading()} />
         ) : reading ? (
           reading.sober_check && !isSoberCheckPassed ? (
             <SoberCheckGate
@@ -260,7 +265,7 @@ export default function QuickReadingView() {
               )}
             >
               {coreQuickRead ? (
-                <CoreMessage quickRead={coreQuickRead} />
+                <CoreMessage completedReadingId={isCompletedReading ? activeReadingId : null} quickRead={coreQuickRead} />
               ) : null}
 
               {readingCard && drawnCard ? (
@@ -271,6 +276,7 @@ export default function QuickReadingView() {
               ) : null}
 
               <SynthesisSection
+                completedReadingId={isCompletedReading ? activeReadingId : null}
                 synthesis={reading.synthesis}
                 title="此处的故事"
               />
@@ -278,7 +284,10 @@ export default function QuickReadingView() {
               <GuidanceSection guidance={reading.reflective_guidance} />
 
               {isCompletedReading ? (
-                <SharePrompt onShare={openShareDialog} />
+                <>
+                  <ReadingFeedback key={reading.reading_id} readingId={reading.reading_id} />
+                  <SharePrompt onShare={openShareDialog} />
+                </>
               ) : null}
 
               <BoundaryNote
@@ -293,7 +302,7 @@ export default function QuickReadingView() {
 
               {isCompletedReading && reading ? (
                 <ReadingShareDialog
-                  key={shareDialogKey}
+                  key={reading.reading_id + "-" + shareDialogKey}
                   reading={reading}
                   drawnCards={drawnCards}
                   open={showShareDialog}

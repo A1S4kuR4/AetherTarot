@@ -42,7 +42,34 @@ describe("identity-scoped reading history", () => {
     const local = storage();
     await mergeGuestHistoryEntry(local, entry("guest"), locks);
     const failed = vi.fn(async () => new Response("", { status }));
-    expect(await loadIdentityHistory({ identity: { kind: "account", id: "a" }, storage: local, fetchImplementation: failed })).toEqual([]);
+    await expect(loadIdentityHistory({
+      identity: { kind: "account", id: "a" }, storage: local, fetchImplementation: failed,
+    })).rejects.toThrow("账号历史读取失败");
+  });
+
+  it("aborts stalled account history instead of holding draft hydration open", async () => {
+    vi.useFakeTimers();
+    try {
+      const stalled: typeof fetch = (_, options) => new Promise((_, reject) => {
+        options?.signal?.addEventListener("abort", () => reject(new Error("aborted")));
+      });
+      const result = loadIdentityHistory({
+        identity: { kind: "account", id: "a" }, storage: storage(), fetchImplementation: stalled,
+      });
+      const assertion = expect(result).rejects.toThrow("账号历史读取失败");
+      await vi.advanceTimersByTimeAsync(12_000);
+      await assertion;
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("distinguishes missing account data from an empty history", async () => {
+    await expect(loadIdentityHistory({
+      identity: { kind: "account", id: "a" },
+      storage: storage(),
+      fetchImplementation: async () => Response.json({}),
+    })).rejects.toThrow("账号历史格式异常");
   });
 
   it("saves guest notes without calling the account PATCH API", async () => {

@@ -128,6 +128,8 @@ export default function EncyclopediaView({
   const [runtimeFilter, setRuntimeFilter] = useState<RuntimeFilter>("all");
   const [searchTerm, setSearchTerm] = useState("");
   const detailRef = useRef<HTMLElement>(null);
+  const backEntryRef = useRef<HTMLDivElement>(null);
+  const backButtonRef = useRef<HTMLButtonElement>(null);
   const gridRef = useRef<HTMLDivElement>(null);
   const { columns: columnsPerRow, gridWidth } = useColumnsPerRow(gridRef);
   const [isCollapsed, setIsCollapsed] = useState(false);
@@ -136,14 +138,17 @@ export default function EncyclopediaView({
   const shouldReduceMotion = useReducedMotion() ?? false;
   const scrollTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  const cancelDetailScroll = useCallback(() => {
+    if (scrollTimeoutRef.current !== null) {
+      clearTimeout(scrollTimeoutRef.current);
+      scrollTimeoutRef.current = null;
+    }
+  }, []);
+
   useEffect(() => {
     setHasMounted(true);
-    return () => {
-      if (scrollTimeoutRef.current) {
-        clearTimeout(scrollTimeoutRef.current);
-      }
-    };
-  }, []);
+    return cancelDetailScroll;
+  }, [cancelDetailScroll]);
 
   useEffect(() => {
     let timeoutId: ReturnType<typeof setTimeout> | null = null;
@@ -235,27 +240,26 @@ export default function EncyclopediaView({
     setIsCollapsed(isMobileViewport());
     syncCardQuery(card.id);
 
-    if (scrollTimeoutRef.current) {
-      clearTimeout(scrollTimeoutRef.current);
-    }
-
+    cancelDetailScroll();
     if (isMobileViewport()) {
+      // Move keyboard focus with the detail view, without a second browser scroll.
+      backButtonRef.current?.focus({ preventScroll: true });
       scrollTimeoutRef.current = setTimeout(() => {
-        const detailTop =
-          detailRef.current?.querySelector("[data-testid='encyclopedia-back-to-grid']")
-          ?? detailRef.current?.querySelector("[data-card-detail-title]");
-        (detailTop ?? detailRef.current)?.scrollIntoView({
-          behavior: "smooth",
+        scrollTimeoutRef.current = null;
+        if (document.activeElement !== backButtonRef.current) return;
+        backEntryRef.current?.scrollIntoView({
+          behavior: shouldReduceMotion ? "instant" : "smooth",
           block: "start",
         });
-      }, LAYOUT_TRANSITION_MS);
+      }, shouldReduceMotion ? 0 : LAYOUT_TRANSITION_MS);
     }
-  }, [syncCardQuery]);
+  }, [cancelDetailScroll, shouldReduceMotion, syncCardQuery]);
 
   // Return to the card grid while keeping search, filter, selection, and a
   // sensible list position; focus follows the selected card so keyboard and
   // screen-reader users resume where they left off.
   const handleBackToGrid = useCallback(() => {
+    cancelDetailScroll();
     const grid = gridRef.current;
     if (!grid) return;
 
@@ -268,7 +272,7 @@ export default function EncyclopediaView({
       behavior: shouldReduceMotion ? "auto" : "smooth",
       block: "center",
     });
-  }, [activeCard.id, shouldReduceMotion]);
+  }, [activeCard.id, cancelDetailScroll, shouldReduceMotion]);
 
   const handleToggleImagePane = useCallback(() => {
     setImagePaneMode(isImageCollapsed ? "manual-expanded" : "manual-collapsed");
@@ -454,14 +458,16 @@ export default function EncyclopediaView({
           className="mb-8 flex shrink-0 flex-col gap-10 scroll-mt-20 border-b border-paper-border pb-12 pt-2"
         >
           {isQuestionEnabled ? (
-            <EncyclopediaQuestionPanel activeCard={activeCard} />
+            <EncyclopediaQuestionPanel key={activeCard.id} activeCard={activeCard} />
           ) : null}
 
           <div
+            ref={backEntryRef}
             data-testid="encyclopedia-back-to-grid"
             className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1 scroll-mt-20"
           >
             <button
+              ref={backButtonRef}
               type="button"
               onClick={handleBackToGrid}
               className="inline-flex min-h-11 items-center gap-2 text-sm text-text-muted underline decoration-paper-border underline-offset-4 transition-colors hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-indigo"

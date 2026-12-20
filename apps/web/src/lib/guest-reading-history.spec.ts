@@ -46,6 +46,35 @@ describe("guest reading history", () => {
     expect(readGuestHistory(storage).map((item) => item.id)).toEqual(["guest-b", "guest-a"]);
   });
 
+  it("keeps notes and the original order when a late response replays a reading", async () => {
+    const storage = memoryStorage();
+    const locks = transactionalLockManager();
+    await mergeGuestHistoryEntry(storage, entry("a"), locks);
+    await updateGuestHistoryNotes(storage, "a", "留给以后", locks);
+    await mergeGuestHistoryEntry(storage, entry("b"), locks);
+    const latest = await mergeGuestHistoryEntry(storage, { ...entry("a"), createdAt: "later" }, locks);
+    expect(latest).toEqual([entry("b"), { ...entry("a"), user_notes: "留给以后" }]);
+    expect(readGuestHistory(storage)).toEqual(latest);
+  });
+
+  it("excludes pending follow-ups from saved and restored guest history", async () => {
+    const storage = memoryStorage();
+    const locks = transactionalLockManager();
+    const pending = { ...entry("a"), reading: { ...entry("a").reading, requires_followup: true } };
+    await mergeGuestHistoryEntry(storage, pending, locks);
+    expect(storage.getItem(GUEST_HISTORY_STORAGE_KEY)).toBeNull();
+    storage.setItem(GUEST_HISTORY_STORAGE_KEY, JSON.stringify([pending, entry("b")]));
+    expect(readGuestHistory(storage)).toEqual([entry("b")]);
+  });
+
+  it.each(["{", "null", "{}", "[null]"])("preserves unreadable history %s during a save", async (raw) => {
+    const storage = memoryStorage();
+    storage.setItem(GUEST_HISTORY_STORAGE_KEY, raw);
+    expect(() => readGuestHistory(storage)).toThrow();
+    await expect(mergeGuestHistoryEntry(storage, entry("next"), transactionalLockManager())).rejects.toThrow();
+    expect(storage.getItem(GUEST_HISTORY_STORAGE_KEY)).toBe(raw);
+  });
+
   it("updates notes only in guest storage", async () => {
     const storage = memoryStorage();
     const locks = transactionalLockManager();

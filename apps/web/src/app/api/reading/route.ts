@@ -22,7 +22,12 @@ import {
   INVALID_JSON_BODY_MESSAGE,
   readBoundedJsonBody,
 } from "@/server/http/json-body";
-import { isReadingServiceError } from "@/server/reading/errors";
+import {
+  ReadingServiceError,
+  isReadingGenerationError,
+  isReadingServiceError,
+  safetyReviewFailure,
+} from "@/server/reading/errors";
 import { readingRequestPayloadSchema } from "@/server/reading/schemas";
 import {
   generateStructuredReadingWithDiagnostics,
@@ -39,9 +44,9 @@ import {
   getReadingSubjectKey,
   type InitialReadingSnapshot,
   type InitialReadingSnapshotStore,
+  type ReadingExecutionClaim,
   type ReadingRequestExecutionStore,
 } from "@/server/reading/runtime-persistence";
-import { ReadingServiceError } from "@/server/reading/errors";
 import {
   toPersistedReadingTraceV3,
   type ReadingRunTrace,
@@ -404,6 +409,12 @@ async function executeReadingRequest({
       interceptReason = actualError.intercept_reason;
       referralLinks = actualError.referral_links;
       details = actualError.details;
+      if (isReadingGenerationError(actualError)) {
+        const reason = actualError.retryCauseSubtype ?? actualError.subtype;
+        if (reason === "queue_full" || reason === "queue_timeout" || reason === "timeout") {
+          details = { ...details, reason };
+        }
+      }
     }
 
     await recordEvent({
@@ -586,15 +597,19 @@ export async function handleReadingPost(
   let leaseOwner: string | undefined;
 
   if (parsedPayload.request_id) {
-    let claim = await runtimeStores.executionStore.claim({
-      ...identity,
-      requestId: parsedPayload.request_id,
-    });
-    if (claim.status === "wait") {
-      claim = await runtimeStores.executionStore.waitForResult({
-        ...identity,
-        requestId: parsedPayload.request_id,
-      });
+    const key = { ...identity, requestId: parsedPayload.request_id };
+    let claim: ReadingExecutionClaim;
+    try {
+      claim = await runtimeStores.executionStore.claim(key);
+      if (claim.status === "wait") {
+        claim = await runtimeStores.executionStore.waitForResult(key);
+      }
+    } catch {
+      return buildErrorResponse(
+        "provider_unavailable",
+        "暂时无法确认这次解读的进度，请稍后重试。",
+        503,
+      );
     }
     if (claim.status === "conflict") {
       return buildErrorResponse(
@@ -609,8 +624,11 @@ export async function handleReadingPost(
     if (claim.status === "wait") {
       return buildErrorResponse(
         "provider_unavailable",
-        "同一 Reading 请求仍在处理中，请稍后使用相同 request_id 重试。",
+        "这次解读仍在处理中，请稍后重试。",
         503,
+        undefined,
+        undefined,
+        { reason: "request_in_progress" },
       );
     }
     leaseOwner = claim.leaseOwner;
@@ -643,9 +661,12 @@ export async function handleReadingPost(
         return buildErrorResponse(
           "invalid_request",
           claim.status === "busy"
-            ? "这份 initial reading 正由另一个 Final 请求处理。"
-            : "initial reading 不存在、已过期或已完成。",
+            ? "这份初读正在整合中，请稍后重试。"
+            : "这份初读已过期、已完成或无法找到。",
           claim.status === "busy" ? 409 : 400,
+          undefined,
+          undefined,
+          { reason: claim.status === "busy" ? "snapshot_busy" : "snapshot_unavailable" },
         );
       }
       initialSnapshot = claim.snapshot;
@@ -717,13 +738,7 @@ export async function handleReadingPost(
         leaseOwner,
       }).catch(() => undefined);
     }
-    const actualError = isReadingServiceError(error)
-      ? error
-      : new ReadingServiceError(
-        "provider_unavailable",
-        "安全审校服务暂时不可用，请稍后重试。",
-        503,
-      );
+    const actualError = safetyReviewFailure(error);
     await recordEvent({
       ...getEventBase({ parsedPayload, actor, ipHash, provider, startedAt }),
       readingId: null,
@@ -777,12 +792,6 @@ export async function handleReadingPost(
         503,
       );
     }
-  } else if (snapshot.status !== 200 && leaseOwner && parsedPayload.request_id) {
-    await runtimeStores.executionStore.release({
-      subjectKey: identity.subjectKey,
-      requestId: parsedPayload.request_id,
-      leaseOwner,
-    }).catch(() => undefined);
   }
 
   if (initialSnapshot) {
@@ -796,6 +805,16 @@ export async function handleReadingPost(
     } else {
       await runtimeStores.snapshotStore.release(input).catch(() => undefined);
     }
+  }
+
+  // A retry can immediately claim the same request ID. Release its snapshot first
+  // so cleanup from the previous attempt cannot unlock the new attempt's Final.
+  if (snapshot.status !== 200 && leaseOwner && parsedPayload.request_id) {
+    await runtimeStores.executionStore.release({
+      subjectKey: identity.subjectKey,
+      requestId: parsedPayload.request_id,
+      leaseOwner,
+    }).catch(() => undefined);
   }
 
   return responseFromSnapshot(snapshot);

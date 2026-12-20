@@ -1,6 +1,12 @@
 import { z } from "zod";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { GROWTH_EVENT_TYPES } from "@/lib/growth-attribution";
+import {
+  CAMPAIGN_TAG,
+  GROWTH_ENTRY_POINTS,
+  GROWTH_EVENT_TYPES,
+  GROWTH_LANDING_PATHS,
+  REFERRER_HOST,
+} from "@/lib/growth-attribution";
 import {
   E2E_ACCESS_BYPASS_HEADER,
   isE2eAccessBypassEnabled,
@@ -17,38 +23,45 @@ import { isReadingServiceError, ReadingServiceError } from "@/server/reading/err
 export const runtime = "nodejs";
 const MAX_GROWTH_EVENT_BYTES = 8 * 1024;
 const GROWTH_EVENT_IP_LIMIT_PER_MINUTE = 120;
-const optionalCampaignValue = z.string().trim().min(1).max(120).nullable().optional();
+const optionalCampaignValue = z.string().trim().regex(CAMPAIGN_TAG).nullable().optional();
 
-export const growthEventPayloadSchema = z.object({
+export const growthEventPayloadSchema = z.strictObject({
   event_id: z.string().uuid(),
   event_type: z.enum(GROWTH_EVENT_TYPES),
   session_id: z.string().uuid(),
   attribution_id: z.string().uuid(),
   flow_id: z.string().uuid().nullable().optional(),
-  reading_id: z.string().trim().min(1).max(128).nullable().optional(),
+  entry_point: z.enum(GROWTH_ENTRY_POINTS).nullable().optional(),
+  flow_step: z.number().int().min(1).max(GROWTH_EVENT_TYPES.length).nullable().optional(),
+  reading_id: z.string().regex(/^[A-Za-z0-9_-]{1,128}$/).nullable().optional(),
   utm_source: optionalCampaignValue,
   utm_medium: optionalCampaignValue,
   utm_campaign: optionalCampaignValue,
   utm_content: optionalCampaignValue,
   utm_term: optionalCampaignValue,
-  landing_path: z.string().trim().startsWith("/").max(256),
-  referrer_host: z.string().trim().min(1).max(255).nullable().optional(),
+  landing_path: z.enum(GROWTH_LANDING_PATHS),
+  referrer_host: z.string().regex(REFERRER_HOST).nullable().optional(),
 }).superRefine((payload, context) => {
-  if (payload.event_type !== "page_view" && !payload.flow_id) {
+  const isVisit = payload.event_type === "page_view";
+  const hasFlow = Boolean(payload.flow_id && payload.entry_point && payload.flow_step);
+  if (isVisit ? (payload.flow_id || payload.entry_point || payload.flow_step) : !hasFlow) {
     context.addIssue({
       code: "custom",
-      message: "解读漏斗事件必须提供 flow_id。",
+      message: "流程标识、入口与步骤必须和事件匹配。",
       path: ["flow_id"],
     });
   }
-  if (
-    (payload.event_type === "reading_completed"
-      || payload.event_type === "feedback_submitted")
-    && !payload.reading_id
-  ) {
+  if (payload.event_type.startsWith("quick_") && payload.entry_point === "ritual") {
+    context.addIssue({ code: "custom", message: "完整仪式不包含本地快抽。", path: ["entry_point"] });
+  }
+  const needsReading = [
+    "reading_completed", "reading_result_viewed", "feedback_submitted",
+    "share_image_generated", "share_downloaded", "share_completed",
+  ].includes(payload.event_type);
+  if (needsReading !== Boolean(payload.reading_id)) {
     context.addIssue({
       code: "custom",
-      message: "完成与反馈事件必须提供 reading_id。",
+      message: "解读标识与事件不匹配。",
       path: ["reading_id"],
     });
   }
@@ -114,6 +127,8 @@ export async function persistGrowthEvent({
     session_id: payload.session_id,
     attribution_id: payload.attribution_id,
     flow_id: payload.flow_id ?? null,
+    entry_point: payload.entry_point ?? null,
+    flow_step: payload.flow_step ?? null,
     reading_id: payload.reading_id ?? null,
     user_id: actor.userId,
     ip_hash: ipHash,

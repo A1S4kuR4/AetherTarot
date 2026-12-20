@@ -1,3 +1,5 @@
+import { BRAND } from "@/lib/brand";
+
 export type ShareMode = "minimal" | "summary";
 
 export const SHARE_CARD_WIDTH = 600;
@@ -32,9 +34,9 @@ export function getContentBudget(cardCount: number): ContentBudget {
 }
 
 export const SHARE_FIXED_COPY = {
-  brand: "灵语塔罗",
-  brandKicker: "AETHER TAROT · READING FOLIO",
-  brandUrl: "aethertarot.cn",
+  brand: BRAND.shortName,
+  brandKicker: `${BRAND.englishName} · READING FOLIO`,
+  brandUrl: BRAND.domain,
   spreadKicker: "牌阵 · SPREAD",
   cardCountUnit: "张",
   positionUpright: "正位",

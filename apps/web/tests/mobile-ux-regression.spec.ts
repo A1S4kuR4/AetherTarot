@@ -290,7 +290,13 @@ test.describe("mobile UX regressions", () => {
     await expect(backEntry).toBeInViewport();
     await expect(backEntry).toContainText("宝剑二");
 
-    await backEntry.getByRole("button", { name: "返回选牌" }).click();
+    const backButton = backEntry.getByRole("button", { name: "返回选牌" });
+    await expect(backButton).toBeFocused();
+    // A partially visible button can still move between pointer down and up in WebKit.
+    await expect.poll(() => backEntry.evaluate((entry) =>
+      Math.abs(entry.getBoundingClientRect().top - parseFloat(getComputedStyle(entry).scrollMarginTop)),
+    )).toBeLessThanOrEqual(1);
+    await backButton.click();
     await expect(selectedCardButton).toBeFocused();
     await expect(selectedCardButton).toBeInViewport();
     await expect(searchInput).toHaveValue("宝剑二");

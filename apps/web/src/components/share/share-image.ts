@@ -1,4 +1,6 @@
 import { toBlob } from "html-to-image";
+import { BRAND, BRAND_NAME } from "@/lib/brand";
+import { labelSharePng } from "./share-png";
 import {
   SHARE_CARD_HEIGHT,
   SHARE_CARD_PIXEL_RATIO,
@@ -86,7 +88,7 @@ export function ensureShareFontStylesheet(): Promise<void> {
   return fontStylesheetPromise;
 }
 
-export async function prepareFonts(text = "灵语塔罗"): Promise<void> {
+export async function prepareFonts(text: string = BRAND.shortName): Promise<void> {
   if (typeof document === "undefined") {
     return;
   }
@@ -181,7 +183,7 @@ export async function generateShareImage(
     throw new ShareImageError("用户已取消");
   }
 
-  await prepareFonts(node.textContent ?? "灵语塔罗");
+  await prepareFonts(node.textContent ?? BRAND.shortName);
 
   if (signal?.aborted) {
     throw new ShareImageError("用户已取消");
@@ -221,7 +223,7 @@ export async function generateShareImage(
     throw new ShareImageError("图片生成失败，请重试");
   }
 
-  return blob;
+  return labelSharePng(blob);
 }
 
 export function blobToFile(blob: Blob, fileName = "aether-tarot-share.png"): File {
@@ -256,8 +258,8 @@ export async function shareImageFile(file: File): Promise<boolean> {
 
   try {
     await navigator.share({
-      title: "灵语塔罗",
-      text: "看看我的塔罗解读",
+      title: BRAND_NAME,
+      text: `灵语塔罗 · 解读由 AI 生成，仅供自我反思。\nhttps://${BRAND.domain}/?utm_source=share&utm_medium=system`,
       files: [file],
     });
     return true;

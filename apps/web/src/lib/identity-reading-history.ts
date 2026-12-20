@@ -4,6 +4,7 @@ import {
   updateGuestHistoryNotes,
   type GuestHistoryLockManager,
 } from "@/lib/guest-reading-history";
+import { fetchJsonWithTimeout } from "@/lib/fetch-json-with-timeout";
 
 export type ReadingIdentity = { kind: "guest" } | { kind: "account"; id: string };
 
@@ -19,10 +20,13 @@ export async function loadIdentityHistory({
   signal?: AbortSignal;
 }) {
   if (identity.kind === "guest") return readGuestHistory(storage);
-  const response = await fetchImplementation("/api/readings", { cache: "no-store", signal });
-  if (!response.ok) return [];
-  const payload = await response.json() as { readings?: ReadingHistoryEntry[] };
-  return Array.isArray(payload.readings) ? payload.readings : [];
+  const { response, payload } = await fetchJsonWithTimeout<{ readings?: ReadingHistoryEntry[] }>(
+    "/api/readings",
+    { cache: "no-store", signal, fetchImplementation, timeoutMs: 12_000 },
+  ).catch(() => { throw new Error("账号历史读取失败"); });
+  if (!response.ok) throw new Error("账号历史读取失败");
+  if (!Array.isArray(payload?.readings)) throw new Error("账号历史格式异常");
+  return payload.readings;
 }
 
 export async function saveIdentityNotes({

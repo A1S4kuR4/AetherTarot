@@ -40,3 +40,20 @@ test("encyclopedia renders safety intercepts as a dedicated reality-safety panel
   );
   await expect(page.getByTestId("encyclopedia-agent-answer")).toHaveCount(0);
 });
+test("keeps the query and local encyclopedia available during a timed quota limit", async ({ page }) => {
+  await page.route("**/api/encyclopedia/query", (route) => route.fulfill({
+    status: 429,
+    headers: { "Retry-After": "2" },
+    json: { error: { code: "rate_limited", message: "private error", details: { reason: "user_daily" } } },
+  }));
+  await page.goto("/encyclopedia?card=fool", { waitUntil: "domcontentloaded" });
+  const panel = page.getByTestId("encyclopedia-agent-panel");
+  const submit = panel.getByRole("button", { name: "提问" });
+  await submit.click();
+  await expect(panel.getByRole("alert")).toContainText("百科问答额度已用完");
+  await expect(panel.getByRole("alert")).toContainText("本地时间");
+  await expect(submit).toBeDisabled();
+  await expect(panel.getByRole("textbox")).toHaveValue("这张牌逆位怎么理解？");
+  await expect(panel.getByText("private error")).toHaveCount(0);
+  await expect(submit).toBeEnabled();
+});

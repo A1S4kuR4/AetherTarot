@@ -4,7 +4,9 @@ import { useMemo } from "react";
 
 import { useRouter } from "next/navigation";
 import { getAllSpreads } from "@aethertarot/domain-tarot";
+import { AI_NOTICE } from "@/lib/brand";
 import { HISTORY_THUMBNAIL } from "@/constants";
+import { HistoryStatus } from "./HistoryStatus";
 import { useReading } from "@/context/ReadingContext";
 import LegacyIcon from "@/components/ui/LegacyIcon";
 import CardImage from "@/components/ui/CardImage";
@@ -61,7 +63,7 @@ function analyzeRecentThemes(history: any[]) {
 
 export default function HistoryView() {
   const router = useRouter();
-  const { history, selectHistoryReading, continueFromHistoryReading } = useReading();
+  const { history, historyStatus, selectHistoryReading, continueFromHistoryReading } = useReading();
 
   const recentTheme = useMemo(() => analyzeRecentThemes(history), [history]);
 
@@ -72,9 +74,11 @@ export default function HistoryView() {
           占卜历史
         </h1>
         <p className="font-sans text-sm text-text-muted">
-          你的每一次探索都被安静地记录在这里
+          这里可以回看已完成的解读，继续写下你的反思。
         </p>
       </header>
+
+      <HistoryStatus />
 
       {history.length > 0 && recentTheme && (
         <div className="mb-10 rounded-3xl border border-terracotta/20 bg-gradient-to-r from-terracotta/5 to-paper p-6 shadow-sm">
@@ -92,7 +96,7 @@ export default function HistoryView() {
       )}
 
       <div className="space-y-4">
-        {history.length === 0 ? (
+        {history.length === 0 && historyStatus === "ready" ? (
           <div className="py-20 text-center">
             <p className="font-serif text-lg italic text-text-muted">
               暂无占卜记录，开启你的第一次探索吧。
@@ -153,6 +157,7 @@ export default function HistoryView() {
                     <p className="mt-3 line-clamp-2 text-sm leading-relaxed text-text-body">
                       {historyEntry.reading.synthesis}
                     </p>
+                    <p className="mt-1 text-xs text-text-muted">{AI_NOTICE}</p>
 
                     <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:flex-wrap">
                       <button

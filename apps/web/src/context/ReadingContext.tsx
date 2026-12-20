@@ -17,7 +17,7 @@ import type {
   DrawSource,
   DrawnCard,
   FollowupAnswer,
-  ReadingErrorPayload,
+  ReadingRequestPayload,
   ReadingHistoryEntry,
   ReadingRequestCardInput,
   Spread,
@@ -29,8 +29,12 @@ import {
   parseReadingDraftSnapshot,
   READING_DRAFT_STORAGE_KEY,
 } from "@/lib/reading-draft-storage";
-import { fetchJsonWithTimeout } from "@/lib/fetch-json-with-timeout";
-import { trackGrowthReadingCompleted } from "@/lib/growth-attribution";
+import { requestReading, ReadingRequestError } from "@/lib/reading-request";
+import {
+  DRAFT_LIFETIME_MS, getReadingFailure, restoreProgress, permitsRetry,
+  type ReadingFailure, type ReadingProgress,
+} from "@/lib/reading-recovery";
+import { clearGrowthReadingFlow, trackGrowthReadingCompleted, trackGrowthReadingFailure } from "@/lib/growth-attribution";
 import { isQuickReadingState } from "@/lib/quickReadingFlow";
 import {
   enqueueAccountReading,
@@ -58,9 +62,6 @@ const DEFAULT_DRAW_SOURCE: DrawSource = "digital_random";
 const allSpreads = getAllSpreads();
 const DEFAULT_SPREAD: Spread | null =
   allSpreads.find((spread) => spread.id === "single") ?? allSpreads[0] ?? null;
-const READING_REQUEST_TIMEOUT_MS = 130_000;
-const READING_REQUEST_TIMEOUT_MESSAGE =
-  "解读生成等待超时。请检查网络后重新尝试；刚才的牌阵还在，重试不会重复扣除次数。";
 const EMPTY_SOBER_GATE: SoberGateState = {
   readingId: null,
   input: "",
@@ -89,7 +90,10 @@ type ReadingContextValue = {
   drawSource: DrawSource;
   drawnCards: DrawnCard[];
   reading: StructuredReading | null;
-  errorMessage: string | null;
+  failure: ReadingFailure | null;
+  expiredDraft: boolean;
+  followupDrafts: string[];
+  updateFollowupDraft: (index: number, value: string) => void;
   safetyIntercept: { reason: string; referral_links?: string[] } | null;
   soberGate: SoberGateState;
   continuitySource: ContinuitySource | null;
@@ -97,6 +101,9 @@ type ReadingContextValue = {
   isLoading: boolean;
   isHydrated: boolean;
   history: ReadingHistoryEntry[];
+  isGuest: boolean;
+  historyStatus: "loading" | "ready" | "error";
+  retryHistoryLoad: () => Promise<void>;
   historySyncError: string | null;
   retryHistorySync: () => Promise<boolean>;
   setQuestion: (question: string) => void;
@@ -130,24 +137,6 @@ function toRequestDrawnCards(drawnCards: DrawnCard[]): ReadingRequestCardInput[]
   }));
 }
 
-function getErrorMessage(payload: unknown) {
-  if (!payload || typeof payload !== "object") {
-    return null;
-  }
-
-  const candidate = payload as Partial<ReadingErrorPayload>;
-
-  if (
-    candidate.error &&
-    typeof candidate.error === "object" &&
-    typeof candidate.error.message === "string"
-  ) {
-    return candidate.error.message;
-  }
-
-  return null;
-}
-
 function getReadingAgentProfile(reading: StructuredReading | null) {
   return restoreAgentProfile(reading?.agent_profile, (original, fallback) => {
     const valueType = original === null
@@ -178,7 +167,16 @@ function normalizeHistoryEntry(entry: ReadingHistoryEntry) {
 }
 
 function normalizeHistoryEntries(entries: ReadingHistoryEntry[]) {
-  return entries.map(normalizeHistoryEntry);
+  if (entries.some((entry) =>
+    typeof entry?.id !== "string" || !Number.isFinite(Date.parse(entry.createdAt)) ||
+    typeof entry.reading?.question !== "string" || typeof entry.reading?.spread?.name !== "string" ||
+    typeof entry.reading.synthesis !== "string" || !Array.isArray(entry.reading.themes) ||
+    entry.reading.themes.some((theme) => typeof theme !== "string") ||
+    !Array.isArray(entry.drawnCards) || entry.drawnCards.some((card) => typeof card?.cardId !== "string")
+  )) {
+    throw new Error("无法读取历史记录");
+  }
+  return entries.filter((entry) => !entry.reading.requires_followup).map(normalizeHistoryEntry);
 }
 
 function buildContinuitySource(
@@ -201,16 +199,19 @@ function buildContinuitySource(
 
 function readActiveReadingDraft(identityKey: string) {
   try {
-    if (sessionStorage.getItem(READING_DRAFT_IDENTITY_KEY) !== identityKey) {
+    const owner = sessionStorage.getItem(READING_DRAFT_IDENTITY_KEY);
+    if (owner !== identityKey) {
+      if (owner) clearGrowthReadingFlow();
       return null;
     }
-    return parseReadingDraftSnapshot(
-      sessionStorage.getItem(READING_DRAFT_STORAGE_KEY),
-      {
-        findSpreadById,
-        findCardById,
-      },
-    );
+    const raw = sessionStorage.getItem(READING_DRAFT_STORAGE_KEY);
+    const draft = parseReadingDraftSnapshot(raw, { findSpreadById, findCardById });
+    if (!draft || !raw) return "expired";
+    // Existing v1/v2 drafts predate progress storage.
+    const { progress } = JSON.parse(raw) as { progress?: unknown };
+    if (progress === undefined) return { ...draft, progress: null };
+    const restored = restoreProgress(progress, draft);
+    return restored ? { ...draft, progress: restored } : "expired";
   } catch {
     return null;
   }
@@ -229,11 +230,11 @@ function createReadingRequestId() {
   return crypto.randomUUID();
 }
 
-export function ReadingProvider({ children }: { children: ReactNode }) {
+export function ReadingProvider({ children, fallback }: { children: ReactNode; fallback?: ReactNode }) {
   const { data: session, status: sessionStatus } = useSession();
 
   if (sessionStatus === "loading") {
-    return <div aria-busy="true" data-testid="reading-identity-loading" />;
+    return <div aria-busy="true" data-testid="reading-identity-loading">{fallback}</div>;
   }
 
   const identityKey = sessionStatus === "authenticated" && session?.user?.id
@@ -260,7 +261,11 @@ function IdentityScopedReadingProvider({
   const [drawSource, setDrawSourceState] = useState<DrawSource>(DEFAULT_DRAW_SOURCE);
   const [drawnCards, setDrawnCards] = useState<DrawnCard[]>([]);
   const [reading, setReading] = useState<StructuredReading | null>(null);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [failure, setFailure] = useState<ReadingFailure | null>(null);
+  const navigationFailure = useRef<ReadingFailure | null>(null);
+  const [expiredDraft, setExpiredDraft] = useState(false);
+  const [followupDrafts, setFollowupDrafts] = useState<string[]>([]);
+  const [restoredCapsule, setRestoredCapsule] = useState<string | null>(null);
   const [safetyIntercept, setSafetyIntercept] = useState<{ reason: string; referral_links?: string[] } | null>(null);
   const [soberGate, setSoberGate] = useState<SoberGateState>(EMPTY_SOBER_GATE);
   const isQuestionlessQuickReading = isQuickReadingState({
@@ -269,9 +274,11 @@ function IdentityScopedReadingProvider({
     drawnCards,
   });
   const [continuitySource, setContinuitySource] = useState<ContinuitySource | null>(null);
+  const priorCapsule = continuitySource?.capsule ?? restoredCapsule;
   const [isLoading, setIsLoading] = useState(false);
   const [isHydrated, setIsHydrated] = useState(false);
   const [history, setHistory] = useState<ReadingHistoryEntry[]>([]);
+  const [historyStatus, setHistoryStatus] = useState<ReadingContextValue["historyStatus"]>("loading");
   const [historySyncError, setHistorySyncError] = useState<string | null>(null);
   const identityLifecycleRef = useRef(new IdentityRequestLifecycle(identityKey));
   const renderedIdentityRef = useRef(identityKey);
@@ -291,50 +298,74 @@ function IdentityScopedReadingProvider({
     return () => lifecycle.dispose();
   }, [identityKey]);
 
+  const loadHistory = useCallback(async (request: IdentityRequest) => {
+    const guest = identityKey === "guest";
+    const accountId = identityKey.slice("account:".length);
+    try {
+      const scoped = await loadIdentityHistory({
+        identity: guest ? { kind: "guest" } : { kind: "account", id: accountId },
+        storage: { getItem: (key) => localStorage.getItem(key) },
+        fetchImplementation: fetch,
+        signal: request.signal,
+      });
+      if (!isCurrentIdentityRequest(request)) return;
+      const pending = guest ? [] : readAccountReadingOutbox(localStorage, accountId);
+      const loaded = normalizeHistoryEntries([
+        ...pending,
+        ...scoped.filter((entry) => !pending.some((item) => item.id === entry.id)),
+      ]);
+      // A successful completion during a retry must survive an older GET.
+      setHistory((current) => guest ? loaded : [
+        ...current,
+        ...loaded.filter((entry) => !current.some((item) => item.id === entry.id)),
+      ]);
+      if (pending.length) setHistorySyncError(`有 ${pending.length} 条账号历史仍待同步。`);
+      setHistoryStatus("ready");
+    } catch {
+      if (isCurrentIdentityRequest(request)) setHistoryStatus("error");
+    }
+  }, [identityKey, isCurrentIdentityRequest]);
+
+  const retryHistoryLoad = async () => {
+    if (historyStatus !== "error") return;
+    const request = identityLifecycleRef.current.begin(identityKey);
+    setHistoryStatus("loading");
+    try {
+      await loadHistory(request);
+    } finally {
+      request.finish();
+    }
+  };
+
   useEffect(() => {
     identityLifecycleRef.current.transition(identityKey);
     const hydrateRequest = identityLifecycleRef.current.begin(identityKey);
 
     async function hydrate() {
       try {
-        const scopedHistory = await loadIdentityHistory({
-          identity: identityKey === "guest"
-            ? { kind: "guest" }
-            : { kind: "account", id: identityKey.slice("account:".length) },
-          storage: localStorage,
-          fetchImplementation: fetch,
-          signal: hydrateRequest.signal,
-        });
-        if (isCurrentIdentityRequest(hydrateRequest)) {
-          const pending = identityKey === "guest"
-            ? []
-            : readAccountReadingOutbox(localStorage, identityKey.slice("account:".length));
-          setHistory(normalizeHistoryEntries([
-            ...pending,
-            ...scopedHistory.filter((entry) => !pending.some((item) => item.id === entry.id)),
-          ]));
-          if (pending.length > 0) {
-            setHistorySyncError(`有 ${pending.length} 条账号历史仍待同步。`);
-          }
-        }
-      } catch {
-        if (isCurrentIdentityRequest(hydrateRequest)) setHistory([]);
+        await loadHistory(hydrateRequest);
       } finally {
         if (isCurrentIdentityRequest(hydrateRequest)) {
           const restoredDraft = readActiveReadingDraft(identityKey);
 
-          if (restoredDraft) {
+          if (restoredDraft === "expired") {
+            setExpiredDraft(true);
+            clearGrowthReadingFlow();
+          } else if (restoredDraft) {
             initialRequestIdRef.current = restoredDraft.requestId ?? createReadingRequestId();
             activeThreadIdRef.current =
               restoredDraft.threadId ?? crypto.randomUUID();
-            finalRequestIdentityRef.current = null;
+            const progress = restoredDraft.progress;
+            finalRequestIdentityRef.current = progress?.finalRequest ?? null;
+            setFollowupDrafts(progress?.drafts ?? []);
+            setRestoredCapsule(progress?.priorCapsule ?? null);
             setQuestionState(restoredDraft.question);
             setSelectedSpreadState(restoredDraft.selectedSpread);
             setAgentProfileState(restoredDraft.agentProfile);
             setDrawSourceState(restoredDraft.drawSource);
             setDrawnCards(restoredDraft.drawnCards);
-            setReading(null);
-            setErrorMessage(null);
+            setReading(progress?.initial ?? null);
+            setFailure(progress?.failure ?? null);
             setSafetyIntercept(null);
             setSoberGate(EMPTY_SOBER_GATE);
             interpretSignatureRef.current = null;
@@ -352,13 +383,18 @@ function IdentityScopedReadingProvider({
     return () => {
       hydrateRequest.cancel();
     };
-  }, [identityKey, isCurrentIdentityRequest]);
+  }, [identityKey, isCurrentIdentityRequest, loadHistory]);
 
   useEffect(() => {
     if (identityKey !== "guest") return;
     const syncGuestHistory = (event: StorageEvent) => {
       if (event.key === GUEST_HISTORY_STORAGE_KEY) {
-        setHistory(normalizeHistoryEntries(readGuestHistory(localStorage)));
+        try {
+          setHistory(normalizeHistoryEntries(readGuestHistory(localStorage)));
+          setHistoryStatus("ready");
+        } catch {
+          setHistoryStatus("error");
+        }
       }
     };
     window.addEventListener("storage", syncGuestHistory);
@@ -378,7 +414,8 @@ function IdentityScopedReadingProvider({
       (!question.trim() && !isQuestionlessQuickReading)
       || !selectedSpread
       || drawnCards.length === 0
-      || reading
+      || (reading && !reading.requires_followup)
+      || safetyIntercept
     ) {
       clearActiveReadingDraft();
       return;
@@ -389,23 +426,25 @@ function IdentityScopedReadingProvider({
       const threadId = activeThreadIdRef.current ?? crypto.randomUUID();
       initialRequestIdRef.current = requestId;
       activeThreadIdRef.current = threadId;
-      sessionStorage.setItem(
-        READING_DRAFT_STORAGE_KEY,
-        JSON.stringify(buildReadingDraftSnapshot({
-          requestId,
-          threadId,
-          question,
-          selectedSpread,
-          agentProfile,
-          drawSource,
-          drawnCards,
-        })),
-      );
+      const progress: ReadingProgress = {
+        expiresAt: Date.now() + DRAFT_LIFETIME_MS,
+        initial: reading,
+        drafts: followupDrafts,
+        finalRequest: finalRequestIdentityRef.current,
+        failure: failure === navigationFailure.current ? null : failure,
+        priorCapsule,
+      };
+      const snapshot = buildReadingDraftSnapshot({
+        requestId, threadId, question, selectedSpread, agentProfile, drawSource, drawnCards,
+      });
+      // Never allow a failed write to bind the next user's content to the previous owner.
+      sessionStorage.removeItem(READING_DRAFT_IDENTITY_KEY);
+      sessionStorage.setItem(READING_DRAFT_STORAGE_KEY, JSON.stringify({ ...snapshot, progress }));
       sessionStorage.setItem(READING_DRAFT_IDENTITY_KEY, identityKey);
     } catch {
       // Storage can be unavailable.
     }
-  }, [agentProfile, drawSource, drawnCards, identityKey, isHydrated, isQuestionlessQuickReading, question, reading, selectedSpread]);
+  }, [agentProfile, drawSource, drawnCards, failure, followupDrafts, identityKey, isHydrated, isLoading, isQuestionlessQuickReading, priorCapsule, question, reading, safetyIntercept, selectedSpread]);
 
   const persistCompletedReading = useCallback(async (
     nextReading: StructuredReading,
@@ -544,14 +583,23 @@ function IdentityScopedReadingProvider({
     }
   }, [identityKey, isCurrentIdentityRequest]);
 
+  const cancelActiveRequest = () => {
+    interpretInFlightRef.current?.cancel();
+    interpretInFlightRef.current = null;
+    setFollowupDrafts([]);
+    setExpiredDraft(false);
+    setRestoredCapsule(null);
+  };
+
   const clearGeneratedState = () => {
+    cancelActiveRequest();
     interpretSignatureRef.current = null;
     initialRequestIdRef.current = null;
     finalRequestIdentityRef.current = null;
     activeThreadIdRef.current = null;
     setDrawnCards([]);
     setReading(null);
-    setErrorMessage(null);
+    setFailure(null);
     setSafetyIntercept(null);
     setSoberGate(EMPTY_SOBER_GATE);
     setIsLoading(false);
@@ -604,255 +652,139 @@ function IdentityScopedReadingProvider({
   };
 
   const completeRitual = (cards: DrawnCard[]) => {
+    cancelActiveRequest();
     interpretSignatureRef.current = null;
     initialRequestIdRef.current = createReadingRequestId();
     activeThreadIdRef.current ??= continuitySource?.threadId ?? crypto.randomUUID();
     finalRequestIdentityRef.current = null;
     setDrawnCards(cards);
     setReading(null);
-    setErrorMessage(null);
+    setFailure(null);
     setSafetyIntercept(null);
     setSoberGate(EMPTY_SOBER_GATE);
     setIsLoading(false);
   };
 
-  const interpretReading = useCallback(async () => {
+  const updateFollowupDraft = (index: number, value: string) => {
+    if (!reading?.requires_followup || isLoading || !reading.follow_up_questions[index]) return;
+    setFollowupDrafts((current) =>
+      reading.follow_up_questions.map((_, i) => i === index ? value : current[i] ?? ""),
+    );
+  };
+
+  const runReading = useCallback(async (answers?: FollowupAnswer[]) => {
     if (
       (interpretInFlightRef.current && isCurrentIdentityRequest(interpretInFlightRef.current)) ||
       (!question.trim() && !isQuestionlessQuickReading) ||
-      !selectedSpread ||
-      drawnCards.length === 0
-    ) {
+      !selectedSpread || !drawnCards.length || safetyIntercept ||
+      (failure && (!permitsRetry(failure) || (failure.retryAt && failure.retryAt > Date.now())))
+    ) return false;
+
+    const phase = answers ? "final" : "initial";
+    if (answers) {
+      if (!reading?.requires_followup || reading.reading_phase !== "initial" ||
+        (reading.sober_check && !(soberGate.isPassed && soberGate.readingId === reading.reading_id)) ||
+        !answers.length || answers.length !== reading.follow_up_questions.length ||
+        answers.some((answer, i) => answer.question !== reading.follow_up_questions[i] || answer.answer.trim().length < 2 || answer.answer.trim().length > 600)) {
+        return false;
+      }
+    } else if (reading) {
       return false;
     }
 
-    const requestDrawnCards = toRequestDrawnCards(drawnCards);
-    const requestId = initialRequestIdRef.current ?? createReadingRequestId();
-    initialRequestIdRef.current = requestId;
-    const requestSignature = JSON.stringify({
-      request_id: requestId,
+    activeThreadIdRef.current ??= crypto.randomUUID();
+    const payload: ReadingRequestPayload = {
       question: question.trim(),
       spreadId: selectedSpread.id,
-      drawnCards: requestDrawnCards,
-      agent_profile: agentProfile,
-      phase: "initial",
+      drawnCards: toRequestDrawnCards(drawnCards),
+      agent_profile: reading?.agent_profile ?? agentProfile,
+      phase,
       draw_source: drawSource,
       thread_id: activeThreadIdRef.current,
-      prior_session_capsule: continuitySource?.capsule ?? null,
-    });
+      prior_session_capsule: priorCapsule,
+      ...(answers ? { initial_reading_id: reading?.reading_id, followup_answers: answers } : {}),
+    };
 
-    if (interpretSignatureRef.current === requestSignature) {
-      return false;
+    if (answers) {
+      const signature = JSON.stringify([reading?.reading_id, answers]);
+      if (finalRequestIdentityRef.current?.signature !== signature) {
+        finalRequestIdentityRef.current = { signature, requestId: createReadingRequestId() };
+      }
+      payload.request_id = finalRequestIdentityRef.current.requestId;
+    } else {
+      initialRequestIdRef.current ??= createReadingRequestId();
+      payload.request_id = initialRequestIdRef.current;
     }
-
-    const identityRequest = identityLifecycleRef.current.begin(identityKey);
-    interpretInFlightRef.current = identityRequest;
-    setIsLoading(true);
-    setErrorMessage(null);
-    setSafetyIntercept(null);
+    const requestSignature = JSON.stringify(payload);
+    if (interpretSignatureRef.current === requestSignature) return false;
+    const request = identityLifecycleRef.current.begin(identityKey);
+    interpretInFlightRef.current = request;
     interpretSignatureRef.current = requestSignature;
+    setIsLoading(true);
+    setFailure(null);
 
+    // WebKit can reject fetch between beforeunload and pagehide. A reload must
+    // resume the same in-flight draft, without persisting a false offline state.
+    let leaving: BeforeUnloadEvent | undefined;
+    const onLeave = (event: BeforeUnloadEvent) => { leaving = event; };
+    window.addEventListener("beforeunload", onLeave);
     try {
-      const { response, payload } = await fetchJsonWithTimeout<
-        StructuredReading | ReadingErrorPayload
-      >("/api/reading", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          request_id: requestId,
-          question,
-          spreadId: selectedSpread.id,
-          drawnCards: requestDrawnCards,
-          agent_profile: agentProfile,
-          phase: "initial",
-          draw_source: drawSource,
-          thread_id: activeThreadIdRef.current,
-          prior_session_capsule: continuitySource?.capsule ?? null,
-        }),
-        timeoutMs: READING_REQUEST_TIMEOUT_MS,
-        timeoutMessage: READING_REQUEST_TIMEOUT_MESSAGE,
-        signal: identityRequest.signal,
-      });
+      const next = await requestReading(payload, request.signal);
+      if (!isCurrentIdentityRequest(request)) return false;
+      setReading(next);
 
-      if (!isCurrentIdentityRequest(identityRequest)) return false;
-
-      if (!response.ok) {
-        if (payload && "error" in payload && payload.error?.code === "safety_intercept") {
-          setSafetyIntercept({
-            reason: payload.error.intercept_reason ?? payload.error.message,
-            referral_links: payload.error.referral_links,
-          });
-          return false;
-        }
-
-        throw new Error(
-          getErrorMessage(payload) ?? "连接星辰时发生了偏移，请稍后再试。",
-        );
+      if (next.sober_check && reading?.sober_check === next.sober_check &&
+          soberGate.readingId === reading.reading_id && soberGate.isPassed) {
+        setSoberGate({ ...soberGate, readingId: next.reading_id });
       }
-
-      const nextReading = payload as StructuredReading;
-
-      setReading(nextReading);
-      clearActiveReadingDraft();
-
-      if (!nextReading.requires_followup) {
-        void persistCompletedReading(nextReading, identityRequest);
-        if (isCurrentIdentityRequest(identityRequest)) {
-          trackGrowthReadingCompleted(nextReading.reading_id);
-        }
+      if (!next.requires_followup) {
+        clearActiveReadingDraft();
+        setFollowupDrafts([]);
+        finalRequestIdentityRef.current = null;
+        void persistCompletedReading(next, request);
+        trackGrowthReadingCompleted(next.reading_id);
       }
-
       return true;
     } catch (error) {
-      if (!isCurrentIdentityRequest(identityRequest)) return false;
+      if (!isCurrentIdentityRequest(request)) return false;
       interpretSignatureRef.current = null;
-      setReading(null);
-      setErrorMessage(
-        error instanceof Error
-          ? error.message
-          : "连接星辰时发生了偏移，请稍后再试。",
-      );
-      return false;
-    } finally {
-      if (
-        interpretInFlightRef.current === identityRequest
-        && isCurrentIdentityRequest(identityRequest)
-      ) {
-        setIsLoading(false);
-        interpretInFlightRef.current = null;
-      }
-      identityRequest.finish();
-    }
-  }, [agentProfile, continuitySource, drawSource, drawnCards, identityKey, isCurrentIdentityRequest, isQuestionlessQuickReading, persistCompletedReading, question, selectedSpread]);
-
-  const submitFollowupAnswers = useCallback(async (answers: FollowupAnswer[]) => {
-    if (
-      (interpretInFlightRef.current && isCurrentIdentityRequest(interpretInFlightRef.current)) ||
-      !question.trim() ||
-      !selectedSpread ||
-      drawnCards.length === 0 ||
-      !reading ||
-      reading.reading_phase !== "initial"
-    ) {
-      return false;
-    }
-
-    const requestDrawnCards = toRequestDrawnCards(drawnCards);
-    const initialReading = normalizeReadingAgentProfile(reading);
-    const requestSignature = JSON.stringify({
-      question: question.trim(),
-      spreadId: selectedSpread.id,
-      drawnCards: requestDrawnCards,
-      agent_profile: initialReading.agent_profile,
-      phase: "final",
-      draw_source: drawSource,
-      thread_id: activeThreadIdRef.current,
-      initial_reading_id: initialReading.reading_id,
-      followup_answers: answers,
-      prior_session_capsule: continuitySource?.capsule ?? null,
-    });
-
-    const requestId = finalRequestIdentityRef.current?.signature === requestSignature
-      ? finalRequestIdentityRef.current.requestId
-      : createReadingRequestId();
-    finalRequestIdentityRef.current = { signature: requestSignature, requestId };
-
-    if (interpretSignatureRef.current === requestSignature) {
-      return false;
-    }
-
-    const identityRequest = identityLifecycleRef.current.begin(identityKey);
-    interpretInFlightRef.current = identityRequest;
-    setIsLoading(true);
-    setErrorMessage(null);
-    setSafetyIntercept(null);
-    interpretSignatureRef.current = requestSignature;
-
-    try {
-      const { response, payload } = await fetchJsonWithTimeout<
-        StructuredReading | ReadingErrorPayload
-      >("/api/reading", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          request_id: requestId,
-          question,
-          spreadId: selectedSpread.id,
-          drawnCards: requestDrawnCards,
-          agent_profile: initialReading.agent_profile,
-          phase: "final",
-          draw_source: drawSource,
-          thread_id: activeThreadIdRef.current,
-          prior_session_capsule: continuitySource?.capsule ?? null,
-          initial_reading_id: initialReading.reading_id,
-          followup_answers: answers,
-        }),
-        timeoutMs: READING_REQUEST_TIMEOUT_MS,
-        timeoutMessage: READING_REQUEST_TIMEOUT_MESSAGE,
-        signal: identityRequest.signal,
-      });
-
-      if (!isCurrentIdentityRequest(identityRequest)) return false;
-
-      if (!response.ok) {
-        if (payload && "error" in payload && payload.error?.code === "safety_intercept") {
-          setSafetyIntercept({
-            reason: payload.error.intercept_reason ?? payload.error.message,
-            referral_links: payload.error.referral_links,
-          });
-          return false;
-        }
-
-        throw new Error(
-          getErrorMessage(payload) ?? "连接星辰时发生了偏移，请稍后再试。",
-        );
-      }
-
-      const nextReading = payload as StructuredReading;
-      const wasSoberUnlocked = soberGate.readingId === reading.reading_id && soberGate.isPassed;
-
-      setReading(nextReading);
-      clearActiveReadingDraft();
-
-      if (nextReading.sober_check && wasSoberUnlocked) {
-        setSoberGate({
-          readingId: nextReading.reading_id,
-          input: soberGate.input,
-          isPassed: true,
+      if (error instanceof ReadingRequestError && error.code === "safety_intercept") {
+        setSafetyIntercept({
+          reason: error.interceptReason ?? error.message,
+          referral_links: error.referralLinks,
         });
+        trackGrowthReadingFailure("safety");
+        return false;
       }
-
-      void persistCompletedReading(nextReading, identityRequest);
-      if (isCurrentIdentityRequest(identityRequest)) {
-        trackGrowthReadingCompleted(nextReading.reading_id);
+      const issue = getReadingFailure(error, phase);
+      if (issue.kind === "network" && leaving && !leaving.defaultPrevented) {
+        navigationFailure.current = issue;
+        setFailure(issue);
+        return false;
       }
-      return true;
-    } catch (error) {
-      if (!isCurrentIdentityRequest(identityRequest)) return false;
-      interpretSignatureRef.current = null;
-      setErrorMessage(
-        error instanceof Error
-          ? error.message
-          : "连接星辰时发生了偏移，请稍后再试。",
-      );
+      setFailure(issue);
+      trackGrowthReadingFailure(issue.kind === "daily" || issue.kind === "rate"
+        ? "quota" : issue.kind === "review" ? "safety" : "failed");
       return false;
     } finally {
-      if (
-        interpretInFlightRef.current === identityRequest
-        && isCurrentIdentityRequest(identityRequest)
-      ) {
+      window.removeEventListener("beforeunload", onLeave);
+      if (interpretInFlightRef.current === request && isCurrentIdentityRequest(request)) {
         setIsLoading(false);
         interpretInFlightRef.current = null;
       }
-      identityRequest.finish();
+      request.finish();
     }
-  }, [continuitySource, drawSource, drawnCards, identityKey, isCurrentIdentityRequest, persistCompletedReading, question, reading, selectedSpread, soberGate.input, soberGate.isPassed, soberGate.readingId]);
+  }, [agentProfile, drawSource, drawnCards, failure, identityKey, isCurrentIdentityRequest,
+    isQuestionlessQuickReading, persistCompletedReading, priorCapsule, question, reading, safetyIntercept,
+    selectedSpread, soberGate]);
+
+  const interpretReading = useCallback(() => runReading(), [runReading]);
+  const submitFollowupAnswers = useCallback((answers: FollowupAnswer[]) => runReading(answers), [runReading]);
 
   const selectHistoryReading = (historyEntry: ReadingHistoryEntry) => {
+    cancelActiveRequest();
+    clearGrowthReadingFlow();
+    setContinuitySource(null);
     interpretSignatureRef.current = null;
     initialRequestIdRef.current = null;
     finalRequestIdentityRef.current = null;
@@ -881,7 +813,7 @@ function IdentityScopedReadingProvider({
     setDrawSourceState(canonicalEntry.drawSource ?? DEFAULT_DRAW_SOURCE);
     setDrawnCards(reconstructedCards);
     setReading(canonicalEntry.reading);
-    setErrorMessage(null);
+    setFailure(null);
     setSafetyIntercept(null);
     setSoberGate(EMPTY_SOBER_GATE);
     setIsLoading(false);
@@ -898,6 +830,8 @@ function IdentityScopedReadingProvider({
     interpretSignatureRef.current = null;
     initialRequestIdRef.current = null;
     finalRequestIdentityRef.current = null;
+    cancelActiveRequest();
+    clearGrowthReadingFlow();
     activeThreadIdRef.current = nextContinuitySource.threadId;
     setQuestionState("");
     setSelectedSpreadState(DEFAULT_SPREAD);
@@ -905,7 +839,7 @@ function IdentityScopedReadingProvider({
     setDrawSourceState(DEFAULT_DRAW_SOURCE);
     setDrawnCards([]);
     setReading(null);
-    setErrorMessage(null);
+    setFailure(null);
     setSafetyIntercept(null);
     setSoberGate(EMPTY_SOBER_GATE);
     setIsLoading(false);
@@ -915,6 +849,7 @@ function IdentityScopedReadingProvider({
   };
 
   const clearContinuitySource = () => {
+    setRestoredCapsule(null);
     setContinuitySource(null);
   };
 
@@ -938,20 +873,13 @@ function IdentityScopedReadingProvider({
   };
 
   const resetReading = () => {
-    interpretSignatureRef.current = null;
-    initialRequestIdRef.current = null;
-    finalRequestIdentityRef.current = null;
-    activeThreadIdRef.current = null;
+    clearGrowthReadingFlow();
+    clearGeneratedState();
+    setContinuitySource(null);
     setQuestionState("");
     setSelectedSpreadState(DEFAULT_SPREAD);
     setAgentProfileState(DEFAULT_AGENT_PROFILE);
     setDrawSourceState(DEFAULT_DRAW_SOURCE);
-    setDrawnCards([]);
-    setReading(null);
-    setErrorMessage(null);
-    setSafetyIntercept(null);
-    setSoberGate(EMPTY_SOBER_GATE);
-    setIsLoading(false);
   };
 
   const updateHistoryNotes = async (id: string, notes: string) => {
@@ -997,7 +925,10 @@ function IdentityScopedReadingProvider({
         drawSource,
         drawnCards,
         reading,
-        errorMessage,
+        failure,
+        expiredDraft,
+        followupDrafts,
+        updateFollowupDraft,
         safetyIntercept,
         soberGate,
         continuitySource,
@@ -1005,6 +936,9 @@ function IdentityScopedReadingProvider({
         isLoading,
         isHydrated,
         history,
+        isGuest: identityKey === "guest",
+        historyStatus,
+        retryHistoryLoad,
         historySyncError,
         retryHistorySync,
         setQuestion,

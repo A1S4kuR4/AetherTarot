@@ -15,6 +15,7 @@ import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "motion/react";
 import type { DrawnCard, StructuredReading } from "@aethertarot/shared-types";
 import { cn } from "@/lib/utils";
+import { AI_NOTICE } from "@/lib/brand";
 import LegacyIcon from "@/components/ui/LegacyIcon";
 import {
   SHARE_CARD_HEIGHT,
@@ -189,7 +190,7 @@ export function ReadingShareDialog({
       trackShareEvent("share_image_generated", {
         mode,
         cardCount: drawnCards.length,
-      });
+      }, reading.reading_id);
     } catch (error) {
       if (controller.signal.aborted) {
         return;
@@ -198,9 +199,9 @@ export function ReadingShareDialog({
       const message =
         error instanceof Error ? error.message : "图片生成失败，请重试。";
       setGeneration({ status: "error", message });
-      trackShareEvent("share_image_failed", { mode, error: message });
+      trackShareEvent("share_image_failed", { mode });
     }
-  }, [cleanupGeneration, drawnCards.length, hasConfirmedSummary, mode, summaryDisabledReason]);
+  }, [cleanupGeneration, drawnCards.length, hasConfirmedSummary, mode, reading.reading_id, summaryDisabledReason]);
 
   const handleShare = useCallback(async () => {
     if (generation.status !== "ready") return;
@@ -209,23 +210,23 @@ export function ReadingShareDialog({
       const shared = await shareImageFile(generation.file);
       if (shared) {
         setCompletedAction("shared");
-        trackShareEvent("share_completed", { mode });
+        trackShareEvent("share_completed", { mode }, reading.reading_id);
       }
     } catch {
       // System share failed (e.g. no compatible target); fall back to download.
       downloadImageBlob(generation.blob, generation.file.name);
       setCompletedAction("downloaded");
-      trackShareEvent("share_downloaded", { mode });
+      trackShareEvent("share_downloaded", { mode }, reading.reading_id);
     }
-  }, [generation, mode]);
+  }, [generation, mode, reading.reading_id]);
 
   const handleDownload = useCallback(() => {
     if (generation.status !== "ready") return;
 
     downloadImageBlob(generation.blob, generation.file.name);
     setCompletedAction("downloaded");
-    trackShareEvent("share_downloaded", { mode });
-  }, [generation, mode]);
+    trackShareEvent("share_downloaded", { mode }, reading.reading_id);
+  }, [generation, mode, reading.reading_id]);
 
   const handleClose = useCallback(() => {
     const returnTarget = returnFocusRef.current;
@@ -328,7 +329,7 @@ export function ReadingShareDialog({
                 分享这张解读
               </h2>
               <p id={descId} className="mb-5 text-sm text-text-muted">
-                选择分享样式，生成后保存或发送图片。
+                {AI_NOTICE}保存或发送前，请核对图片里可能透露个人处境的文字。
               </p>
 
               {/* Mode selection */}

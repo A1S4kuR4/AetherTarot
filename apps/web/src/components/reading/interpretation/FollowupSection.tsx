@@ -53,6 +53,7 @@ interface FollowupAnswerFormSectionProps {
   drafts: Record<number, string>;
   isValid: boolean;
   isLoading: boolean;
+  retry?: React.ReactNode;
   onDraftChange: (index: number, value: string) => void;
   onSubmit: () => void;
   chapterLabel?: string;
@@ -64,6 +65,7 @@ export function FollowupAnswerFormSection({
   drafts,
   isValid,
   isLoading,
+  retry,
   onDraftChange,
   onSubmit,
   chapterLabel,
@@ -73,34 +75,39 @@ export function FollowupAnswerFormSection({
       <ChapterNumber value={chapterLabel} />
       <h2 className="reading-section-title">回望与觉察</h2>
       <div className="mt-6 border border-terracotta/30 bg-terracotta/[0.05] p-5 md:p-7">
-      <div className="mt-5 space-y-4">
-        {questions.map((prompt, index) => (
-          <label
-            key={`${readingId}-answer-${index}`}
-            className="block space-y-2"
+        <p className="text-sm leading-relaxed text-text-muted">未提交的回答仅在当前标签页临时保存。关闭标签页、切换身份或重新开始可能丢失进度。</p>
+        <div className="mt-5 space-y-4">
+          {questions.map((prompt, index) => (
+            <label
+              key={`${readingId}-answer-${index}`}
+              className="block space-y-2"
+            >
+              <span className="block font-serif text-sm text-ink">
+                {index + 1}. {prompt}
+              </span>
+              <textarea
+                name={`followup_answer_${index + 1}`}
+                maxLength={600}
+                readOnly={isLoading}
+                value={drafts[index] ?? ""}
+                onChange={(event) => onDraftChange(index, event.target.value)}
+                autoComplete="off"
+                placeholder="写下你的现实补充…"
+                className="h-24 w-full resize-none border border-paper-border bg-paper p-4 font-serif text-base text-ink outline-none focus-visible:border-terracotta/50 focus-visible:ring-2 focus-visible:ring-terracotta/40"
+              />
+            </label>
+          ))}
+        </div>
+        {retry ?? (
+          <button
+            type="button"
+            disabled={!isValid || isLoading}
+            onClick={onSubmit}
+            className="btn-primary mt-6 disabled:cursor-not-allowed disabled:opacity-50"
           >
-            <span className="block font-serif text-sm text-ink">
-              {index + 1}. {prompt}
-            </span>
-            <textarea
-              name={`followup_answer_${index + 1}`}
-              value={drafts[index] ?? ""}
-              onChange={(event) => onDraftChange(index, event.target.value)}
-              autoComplete="off"
-              placeholder="写下你的现实补充…"
-              className="h-24 w-full resize-none border border-paper-border bg-paper p-4 font-serif text-base text-ink outline-none focus-visible:border-terracotta/50 focus-visible:ring-2 focus-visible:ring-terracotta/40"
-            />
-          </label>
-        ))}
-      </div>
-      <button
-        type="button"
-        disabled={!isValid || isLoading}
-        onClick={onSubmit}
-        className="btn-primary mt-6 disabled:cursor-not-allowed disabled:opacity-50"
-      >
-        生成整合深读
-      </button>
+            {isLoading ? "正在整合回答…" : "生成整合深读"}
+          </button>
+        )}
       </div>
     </section>
   );

@@ -1,5 +1,6 @@
 "use client";
 
+import { AI_NOTICE } from "@/lib/brand";
 import { QUESTION_TYPE_LABELS } from "./constants";
 import type { QuestionType } from "@aethertarot/shared-types";
 
@@ -20,7 +21,7 @@ export function ReadingHero({
   isOffline,
   hideQuestion = false,
 }: ReadingHeroProps) {
-  const phaseLabel = phase === "final" ? "解读结果" : "初步解读";
+  const phaseLabel = phase === "final" ? "解读结果" : phase === "initial" ? "初步解读" : "解读进度";
   const metaParts = [
     phaseLabel,
     spreadName,
@@ -37,8 +38,9 @@ export function ReadingHero({
         {metaParts.join(" · ")}
       </p>
       <h1 className="mt-5 max-w-[46rem] text-balance font-serif text-[28px] leading-[1.4] tracking-[-0.02em] text-ink md:text-[38px] md:leading-[1.3]">
-        {hideQuestion ? `${spreadName} · ${phaseLabel}` : `"${question}"`}
+        {hideQuestion ? (phase ? `${spreadName} · ${phaseLabel}` : "当下之镜") : `"${question}"`}
       </h1>
+      {phase && <p className="mt-4 text-sm text-text-muted">{AI_NOTICE}</p>}
     </header>
   );
 }

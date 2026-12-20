@@ -4,6 +4,7 @@ import { useCallback, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useSession, signOut } from "next-auth/react";
+import { BRAND } from "@/lib/brand";
 import { cn } from "@/lib/utils";
 import LegacyIcon from "@/components/ui/LegacyIcon";
 import ConfirmDialog from "@/components/ui/ConfirmDialog";
@@ -59,7 +60,8 @@ export default function Topbar({
             isMidnight ? "text-text-inverse" : "text-ink",
           )}
         >
-          灵语塔罗
+          {BRAND.shortName}
+          <span className="ml-3 hidden text-base font-normal tracking-normal lg:inline">{BRAND.englishName}</span>
         </Link>
 
         {/* Desktop Navigation */}
@@ -78,7 +80,7 @@ export default function Topbar({
                   isActive
                     ? isMidnight
                       ? "text-text-inverse"
-                      : "text-terracotta"
+                      : "text-terracotta-ink"
                     : isMidnight
                       ? "text-text-inverse-muted hover:text-text-inverse"
                       : "text-text-muted hover:text-text-strong",
@@ -94,7 +96,7 @@ export default function Topbar({
               {session?.user?.email && (
                 <span
                   className={cn(
-                    "font-sans text-[13px] font-medium tracking-wide opacity-80",
+                    "hidden max-w-44 truncate font-sans text-[13px] font-medium tracking-wide lg:inline",
                     isMidnight ? "text-text-inverse-muted" : "text-text-muted",
                   )}
                 >
