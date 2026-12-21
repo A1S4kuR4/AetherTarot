@@ -13,8 +13,8 @@ export const SHARE_MODE_LABELS: Record<ShareMode, string> = {
 };
 
 export const SHARE_MODE_DESCRIPTIONS: Record<ShareMode, string> = {
-  minimal: "只分享牌面、位置与主题，不显示你的问题与解读内容。",
-  summary: "分享你的问题、牌阵、主题和解读摘要。图片保存或发送后无法撤回。",
+  minimal: "包含牌面、位置和主题，隐去问题和解读。",
+  summary: "包含问题、牌阵、主题和解读摘要。",
 };
 
 export interface ContentBudget {
@@ -25,10 +25,10 @@ export interface ContentBudget {
 
 export function getContentBudget(cardCount: number): ContentBudget {
   if (cardCount <= 3) {
-    return { maxQuestionLines: 4, maxSynthesisLines: 8, maxGuidanceCount: 3 };
+    return { maxQuestionLines: 2, maxSynthesisLines: 4, maxGuidanceCount: 1 };
   }
   if (cardCount <= 7) {
-    return { maxQuestionLines: 3, maxSynthesisLines: 6, maxGuidanceCount: 2 };
+    return { maxQuestionLines: 2, maxSynthesisLines: 4, maxGuidanceCount: 1 };
   }
   return { maxQuestionLines: 2, maxSynthesisLines: 4, maxGuidanceCount: 2 };
 }
@@ -44,9 +44,8 @@ export const SHARE_FIXED_COPY = {
   positionUprightShort: "正",
   positionReversedShort: "逆",
   themesLabel: "本次主题",
-  questionLabel: "我的问题",
+  questionLabel: "解读问题",
   synthesisLabel: "综合解读",
-  confidenceLabel: "置信说明",
   guidanceLabel: "可以带走的思考",
   safetyLabel: "安全提醒",
   exportedLabel: "导出于",

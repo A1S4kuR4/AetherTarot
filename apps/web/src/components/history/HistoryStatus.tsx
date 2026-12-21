@@ -3,11 +3,12 @@
 import { useReading } from "@/context/ReadingContext";
 
 export function HistoryStatus() {
-  const { isGuest, historyStatus, retryHistoryLoad } = useReading();
-  if (!isGuest && historyStatus === "ready") return null;
+  const { isGuest, history, historyStatus, retryHistoryLoad } = useReading();
+  const showStorageNotice = isGuest && (history.length > 0 || historyStatus === "error");
+  if (!showStorageNotice && historyStatus === "ready") return null;
   return (
     <div className="space-y-3 border-l border-paper-border pl-4 text-sm leading-6 text-text-body">
-      {isGuest && <p>游客的解读和手记仅保存在当前浏览器。清除网站数据后将无法找回。</p>}
+      {showStorageNotice && <p>游客的解读和手记仅保存在当前浏览器。清除网站数据后将无法找回。</p>}
       {historyStatus === "loading" && <p role="status">正在读取历史记录…</p>}
       {historyStatus === "error" && (
         <div className="flex flex-wrap items-center gap-x-5">

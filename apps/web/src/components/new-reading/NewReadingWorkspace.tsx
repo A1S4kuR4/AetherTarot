@@ -6,6 +6,8 @@ import { useSession } from "next-auth/react";
 import { getAllSpreads } from "@aethertarot/domain-tarot";
 import type { AgentProfile, DrawSource, DrawnCard, QuestionType, ReadingHistoryEntry } from "@aethertarot/shared-types";
 import { drawCardsForSpread } from "@/lib/tarotDraw";
+import { getQuickReadingTarget } from "@/lib/quickReadingFlow";
+import { historyQuestionLabel } from "@/lib/question-origin";
 import { beginGrowthReadingFlow } from "@/lib/growth-attribution";
 import QuickDrawOverlay from "@/components/home/QuickDrawOverlay";
 import { captureBurnSnapshot } from "@/components/transition/captureBurnSnapshot";
@@ -81,23 +83,26 @@ function findRecentRepeatedTheme(history: ReadingHistoryEntry[], question: strin
 
   const recentMatch = history.slice(0, 6).find((entry) => entry.reading.question_type === questionType);
   return recentMatch
-    ? { label: QUESTION_TYPE_LABELS[questionType], question: recentMatch.reading.question }
+    ? { label: QUESTION_TYPE_LABELS[questionType], question: historyQuestionLabel(recentMatch) }
     : null;
 }
 
 export function NewReadingWorkspace({
   anonymousDailyReadingLimit,
+  userDailyReadingLimit,
 }: {
   anonymousDailyReadingLimit: number;
+  userDailyReadingLimit: number;
 }) {
   const router = useRouter();
   const { data: session, status: sessionStatus } = useSession();
   const { beginCapture, cancel: cancelPageBurn, ignite } = usePageBurnTransition();
   const {
     agentProfile, clearContinuityMemory, clearContinuitySource, completeRitual, continuitySource, drawSource,
-    drawnCards, history, isHydrated, question, reading, selectedSpread, setAgentProfile, setDrawSource, setQuestion,
-    setSelectedSpread, startRitual,
+    drawnCards, history, isHydrated, question: rawQuestion, questionOrigin, reading, selectedSpread,
+    setAgentProfile, setDrawSource, setQuestion, setSelectedSpread, startRitual,
   } = useReading();
+  const question = questionOrigin === "system" ? "" : rawQuestion;
   const [activeCategory, setActiveCategory] = useState("all");
   const [promptBatchIndex, setPromptBatchIndex] = useState(0);
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -338,8 +343,8 @@ export function NewReadingWorkspace({
     if (!quickDrawnCard || isNavigationPending || !singleSpread) return;
     setQuickDrawnCard(null);
 
-    const effectiveQuestion = question.trim() || "我还不知道具体要问什么，请抽取我当下最需要看见的状态。";
-    setQuestion(effectiveQuestion);
+    const target = getQuickReadingTarget(question);
+    setQuestion(target.question, target.source);
     setAgentProfile("lite");
     setDrawSource("digital_random");
     setSelectedSpread(singleSpread);
@@ -347,7 +352,7 @@ export function NewReadingWorkspace({
     completeRitual([quickDrawnCard]);
     clearCommittedQuestionDraft();
     setNavigationMode("quick");
-    router.push("/reading");
+    router.push(target.path);
   };
 
   const confirmDecisionBoundary = () => {
@@ -448,6 +453,7 @@ export function NewReadingWorkspace({
           agentProfile={agentProfile}
           agentProfiles={AGENT_PROFILES}
           anonymousDailyReadingLimit={anonymousDailyReadingLimit}
+          userDailyReadingLimit={userDailyReadingLimit}
           drawSource={drawSource}
           drawSources={DRAW_SOURCES}
           isNavigationPending={isNavigationPending}
@@ -506,19 +512,8 @@ export function NewReadingWorkspace({
       {pendingStart ? (
         <div className="new-reading-dialog-backdrop" role="presentation">
           <section role="dialog" aria-modal="true" aria-labelledby="new-reading-boundary-title" className="new-reading-dialog">
-            <p className="new-reading-section-mark">边界提醒</p>
-            <h2 id="new-reading-boundary-title">重大现实决定前的校准</h2>
-            <p>检测到你的问题涉及重大现实抉择。塔罗可帮助整理感受与线索，但不能替代法律、财务、医疗或其他专业意见；现实信息与个人底线应优先。</p>
-            <div className="new-reading-dialog-comparison" aria-label="两种提问方式的对照">
-              <div>
-                <strong>判定式</strong>
-                <span>“我是不是该辞职？”</span>
-              </div>
-              <div>
-                <strong>启发式</strong>
-                <span>“在决定是否离开前，我还需要看清哪些条件与代价？”</span>
-              </div>
-            </div>
+            <h2 id="new-reading-boundary-title">这次选择，什么最重要？</h2>
+            <p>做决定前，请先想想你掌握的事实、需要的专业意见和自己的底线。</p>
             <div className="new-reading-dialog-actions">
               <button type="button" autoFocus onClick={returnToQuestion} className="btn-secondary">返回修改</button>
               <button type="button" onClick={confirmDecisionBoundary} className="btn-primary">我已了解，继续解读</button>
@@ -529,6 +524,7 @@ export function NewReadingWorkspace({
 
       <QuickDrawOverlay
         origin="new"
+        anonymousDailyReadingLimit={anonymousDailyReadingLimit}
         drawnCard={quickDrawnCard}
         triggerRef={quickButtonRef}
         onClose={handleQuickDrawModalClose}

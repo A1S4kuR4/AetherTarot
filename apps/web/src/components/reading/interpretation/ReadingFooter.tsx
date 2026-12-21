@@ -6,10 +6,9 @@ import { getPreferredScrollBehavior } from "./utils";
 
 interface ReadingFooterProps {
   onReset: () => void;
-  onShare?: (trigger: HTMLButtonElement) => void;
 }
 
-export function ReadingFooter({ onReset, onShare }: ReadingFooterProps) {
+export function ReadingFooter({ onReset }: ReadingFooterProps) {
   const scrollToTop = () => {
     window.scrollTo({ top: 0, behavior: getPreferredScrollBehavior() });
   };
@@ -25,20 +24,6 @@ export function ReadingFooter({ onReset, onShare }: ReadingFooterProps) {
           <LegacyIcon name="refresh" className="text-[16px]" />
           开启新的解读
         </button>
-        {onShare ? (
-          <button
-            type="button"
-            onClick={(event) => {
-              // Safari/WebKit does not focus buttons on pointer click by default.
-              // Establish the trigger explicitly so the modal can return focus.
-              event.currentTarget.focus({ preventScroll: true });
-              onShare(event.currentTarget);
-            }}
-            className="min-h-11 border-b border-ink/30 px-1 py-2 text-sm text-ink transition-colors hover:border-terracotta hover:text-terracotta"
-          >
-            分享
-          </button>
-        ) : null}
         <Link
           href="/journey"
           className="inline-flex min-h-11 items-center border-b border-paper-border px-1 py-2 text-sm text-text-muted transition-colors hover:border-terracotta hover:text-terracotta"

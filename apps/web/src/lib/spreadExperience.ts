@@ -15,9 +15,9 @@ const SPREAD_EXPERIENCES: Record<string, SpreadExperience> = {
     revealFocus:
       "单牌启示会把注意力放在一个核心位置。先留意这张牌与你当下处境最有共鸣的部分，再回到现实感受验证。",
     readingMechanism:
-      "这次解读围绕核心指引的位置语义，把牌面象征与你当下最值得留意的现实线索联系起来。",
+      "这张牌描绘的情境，可能和你最近的某段经历相呼应。",
     evidencePath:
-      "依据会依次核对牌面、正逆位与核心指引的位置语义，再形成综合解读。",
+      "对照这张牌的画面与正逆位，看看哪处细节呼应了你的感受。",
   },
   "holy-triangle": {
     organizationModel: ["过去", "现在", "潜在流向"],
@@ -26,7 +26,7 @@ const SPREAD_EXPERIENCES: Record<string, SpreadExperience> = {
     readingMechanism:
       "圣三角形会按过去、现在与潜在流向阅读，把随机牌面放进一条可复核的时间与因果路径。",
     evidencePath:
-      "证据路径会先看每个时间位置的牌面线索，再比较三点之间的变化，而不是只取其中一张牌下结论。",
+      "从过去到现在，哪些做法一直在延续？这些变化又提示了哪些可能的走向？",
   },
   "four-aspects": {
     organizationModel: ["身体", "情感", "心智", "精神"],
@@ -35,7 +35,7 @@ const SPREAD_EXPERIENCES: Record<string, SpreadExperience> = {
     readingMechanism:
       "四个面向会把随机牌面拆入身体、情感、心智与精神四层，让同一问题先被分层观看，再进入综合。",
     evidencePath:
-      "证据路径会先分层保存牌面差异，再看这些层面之间是否互相支持、互相牵制或彼此脱节。",
+      "把四张牌放在一起看，哪些需要彼此支持，哪些需要取舍？",
   },
   "seven-card": {
     organizationModel: [
@@ -48,7 +48,7 @@ const SPREAD_EXPERIENCES: Record<string, SpreadExperience> = {
     readingMechanism:
       "七张牌会先看时间线，再抓答案 / 结果主轴，并分辨外部气候与希望恐惧之间的张力。",
     evidencePath:
-      "证据路径会优先校准答案与结果是否在同一条线上，再用环境、希望与恐惧拆开现实条件和主观投射。",
+      "把时间线与答案、结果两张牌对照，再区分外部处境和自己的期待。",
   },
   "celtic-cross": {
     organizationModel: [
@@ -62,7 +62,7 @@ const SPREAD_EXPERIENCES: Record<string, SpreadExperience> = {
     readingMechanism:
       "赛尔特十字会从核心与挑战展开，再对照意识、潜意识、时间线、自我、环境、希望恐惧与结果。",
     evidencePath:
-      "证据路径会先守住核心与挑战，再逐层对照内在动机、外部环境和时间落点，避免把十张牌压成一句结论。",
+      "先看核心和挑战，再对照内在动机、外部处境和时间线，找出影响结果的线索。",
   },
 };
 
@@ -74,10 +74,10 @@ export function getSpreadExperience(
   return SPREAD_EXPERIENCES[spreadId] ?? {
     organizationModel: positionNames,
     revealFocus:
-      `${spreadName} 会按权威位置组织本轮牌面。请先看位置之间如何形成结构，再进入综合解读。`,
+      `${spreadName} 中，每张牌对应一个位置。可以先找出最吸引你的那张牌。`,
     readingMechanism:
-      `${spreadName} 会按照权威位置顺序阅读本轮随机牌面，让每张牌先回到自己的位置语义，再进入整体综合。`,
+      `${spreadName} 把每张牌和它所在的位置联系起来，帮助你从不同角度理解问题。`,
     evidencePath:
-      "证据路径会先保留牌面线索与位置语义，再把它们收束为综合推断。",
+      "对照各个位置，看看哪些牌互相呼应，哪些地方还需要更多信息。",
   };
 }

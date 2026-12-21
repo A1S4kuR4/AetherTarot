@@ -178,24 +178,13 @@ async function enterReading(page: Page) {
   throw lastError;
 }
 
-async function expectReadingQuickReady(page: Page, timeout = 90000) {
-  await expect
-    .poll(
-      async () => {
-        const quickSection = page.locator("#reading-quick").first();
-        const quickLabel = page.getByText("当下的关键启示").first();
-        return (await quickSection.isVisible().catch(() => false))
-          || (await quickLabel.isVisible().catch(() => false));
-      },
-      { timeout },
-    )
-    .toBe(true);
+async function expectReadingBodyReady(page: Page, timeout = 90000) {
+  await expect(page.locator(".reading-synthesis-body p").first()).toBeVisible({ timeout });
 }
 
 async function expectReadingQuality(page: Page) {
   // Validate content quality: non-empty, correct format, no obvious errors
-  const quickSection = page.locator("#reading-quick").first();
-  const text = await quickSection.innerText();
+  const text = (await page.locator("#reading-quick .manuscript-drop-cap, .reading-synthesis-body").allInnerTexts()).join("");
   
   // 1. Non-empty / Substantial Length
   expect(text.trim().length).toBeGreaterThan(20);
@@ -291,7 +280,7 @@ test("Production Interaction and Flow E2E Test", async ({ page }) => {
 
   // 9. Wait for deep reading completion (up to 90s)
   console.log("Waiting for LLM analysis report...");
-  await expectReadingQuickReady(page, 90000);
+  await expectReadingBodyReady(page, 90000);
   await expectReadingQuality(page);
   await page.waitForTimeout(1000);
   await takeScreenshot(page, "9-reading-outcome.png");
@@ -392,7 +381,7 @@ test("Production Mobile Interaction and Flow E2E Test", async ({ page }) => {
 
   // 9. Wait for deep reading completion (up to 90s)
   console.log("[Mobile] Waiting for LLM analysis report...");
-  await expectReadingQuickReady(page, 90000);
+  await expectReadingBodyReady(page, 90000);
   await expectReadingQuality(page);
   await page.waitForTimeout(1000);
   await takeScreenshot(page, "mobile-9-reading-outcome.png");

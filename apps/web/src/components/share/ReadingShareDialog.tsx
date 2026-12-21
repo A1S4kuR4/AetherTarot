@@ -15,7 +15,6 @@ import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "motion/react";
 import type { DrawnCard, StructuredReading } from "@aethertarot/shared-types";
 import { cn } from "@/lib/utils";
-import { AI_NOTICE } from "@/lib/brand";
 import LegacyIcon from "@/components/ui/LegacyIcon";
 import {
   SHARE_CARD_HEIGHT,
@@ -42,6 +41,7 @@ import {
 
 interface ReadingShareDialogProps {
   reading: StructuredReading;
+  questionOrigin?: "system" | "user";
   drawnCards: DrawnCard[];
   open: boolean;
   returnFocusRef: RefObject<HTMLButtonElement | null>;
@@ -64,7 +64,7 @@ const PREVIEW_HEIGHT = SHARE_CARD_HEIGHT * PREVIEW_SCALE;
 
 function getSummaryDisabledReason(reading: StructuredReading): string | null {
   if (reading.sober_check) {
-    return "本次解读包含现实决策提醒，暂不支持分享完整解读。";
+    return "本次解读包含现实决策提醒，暂不支持分享摘要卡。";
   }
 
   if (
@@ -79,6 +79,7 @@ function getSummaryDisabledReason(reading: StructuredReading): string | null {
 
 export function ReadingShareDialog({
   reading,
+  questionOrigin,
   drawnCards,
   open,
   returnFocusRef,
@@ -273,8 +274,8 @@ export function ReadingShareDialog({
   }, [handleClose]);
 
   const model = useMemo(
-    () => buildShareCardModel({ reading, drawnCards, mode }),
-    [reading, drawnCards, mode],
+    () => buildShareCardModel({ reading, questionOrigin, drawnCards, mode }),
+    [reading, questionOrigin, drawnCards, mode],
   );
   const titleId = `share-title-${id}`;
   const descId = `share-desc-${id}`;
@@ -329,7 +330,7 @@ export function ReadingShareDialog({
                 分享这张解读
               </h2>
               <p id={descId} className="mb-5 text-sm text-text-muted">
-                {AI_NOTICE}保存或发送前，请核对图片里可能透露个人处境的文字。
+                发送前，请核对预览中的文字。
               </p>
 
               {/* Mode selection */}
@@ -364,8 +365,8 @@ export function ReadingShareDialog({
                           )}
                         </div>
                         <p className="mt-1 text-xs leading-relaxed text-text-muted">
-                          {disabled
-                            ? summaryDisabledReason
+                          {disabled ? summaryDisabledReason : m === "summary" && !model.question
+                            ? "包含牌阵、主题和解读摘要。"
                             : SHARE_MODE_DESCRIPTIONS[m]}
                         </p>
                       </button>
@@ -386,7 +387,11 @@ export function ReadingShareDialog({
                     onChange={(event) => setHasConfirmedSummary(event.target.checked)}
                     className="mt-0.5 h-4 w-4 shrink-0 accent-terracotta"
                   />
-                  我明白图片将包含我的问题和解读内容，保存或发送后无法撤回。
+                  {!model.question
+                    ? "我明白图片将包含解读摘要，发出后无法通过本站撤回。"
+                    : questionOrigin === "user"
+                      ? "我明白图片将包含我的问题和解读摘要，发出后无法通过本站撤回。"
+                      : "我明白图片将包含问题原文和解读摘要，发出后无法通过本站撤回。"}
                 </label>
               )}
 

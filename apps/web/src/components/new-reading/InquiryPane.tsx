@@ -48,10 +48,8 @@ export function InquiryPane({
         <span>最近问过相近的{repeatedThemeNotice.label}：{repeatedThemeNotice.question}</span>
       </>
     );
-  } else if (showDecisionGuidance) {
-    guidanceSlot = <span>可以把“是否要做某个决定”改写成“我需要看清哪些条件与代价”，让牌面协助整理线索，而非替你裁定答案。</span>;
-  } else if (needsQuestionReframe) {
-    guidanceSlot = <span>试着把“要不要”改写成“我需要看清什么”，让牌面帮助你整理线索，而非替你决定。</span>;
+  } else if (showDecisionGuidance || needsQuestionReframe) {
+    guidanceSlot = <span>试着换个问法：“做决定前，我需要看清哪些条件与代价？”</span>;
   } else if (isRelationshipQuestion) {
     guidanceSlot = <span>这个问题和关系有关。圣三角形或四个面向会帮你从过去、现在与不同面向去梳理。</span>;
   }

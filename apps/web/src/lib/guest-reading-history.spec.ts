@@ -29,6 +29,15 @@ function transactionalLockManager() {
 const entry = (id: string) => ({ id, createdAt: id }) as ReadingHistoryEntry;
 
 describe("guest reading history", () => {
+  it("keeps question provenance with each guest entry across note edits", async () => {
+    const storage = memoryStorage();
+    const locks = transactionalLockManager();
+    await mergeGuestHistoryEntry(storage, { ...entry("a"), questionOrigin: "system" }, locks);
+    await mergeGuestHistoryEntry(storage, { ...entry("b"), questionOrigin: "user" }, locks);
+    await updateGuestHistoryNotes(storage, "a", "留给以后", locks);
+    expect(readGuestHistory(storage).map((item) => item.questionOrigin)).toEqual(["user", "system"]);
+  });
+
   it("never reads the legacy account-contaminated key", () => {
     const storage = memoryStorage();
     storage.setItem("aether_tarot_history_v3", JSON.stringify([entry("account-a")]));

@@ -13,6 +13,7 @@ import { m, AnimatePresence, useReducedMotion } from "motion/react";
 import Image from "next/image";
 import type { DrawnCard } from "@aethertarot/shared-types";
 import LegacyIcon from "@/components/ui/LegacyIcon";
+import { useReading } from "@/context/ReadingContext";
 import { getRevealCardImageUrl } from "@/lib/card-assets";
 import { buildLocalQuickAnalysis } from "@/lib/quickAnalysis";
 
@@ -26,7 +27,7 @@ import {
 type Phase = "card-back" | "flipping" | "revealed";
 
 type QuickDrawOverlayProps = {
-  anonymousDailyReadingLimit?: number;
+  anonymousDailyReadingLimit: number;
   drawnCard: DrawnCard | null;
   triggerRef: RefObject<HTMLButtonElement | null>;
   onClose: () => void;
@@ -67,6 +68,7 @@ function QuickDrawOverlayContent({
   origin,
   onDeepReading,
 }: Omit<QuickDrawOverlayProps, "drawnCard" | "triggerRef"> & { drawnCard: DrawnCard }) {
+  const { isGuest } = useReading();
   const reduceMotion = useReducedMotion();
   const [phase, setPhase] = useState<Phase>("card-back");
   const [flowId, setFlowId] = useState<string | null>(null);
@@ -76,6 +78,7 @@ function QuickDrawOverlayContent({
   const dialogRef = useRef<HTMLDivElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
+  const privacyRef = useRef<HTMLAnchorElement>(null);
   const revealTimerRef = useRef(0);
   const onCloseRef = useRef(onClose);
 
@@ -96,6 +99,12 @@ function QuickDrawOverlayContent({
       }
 
       if (e.key === "Tab" && dialogRef.current) {
+        if (document.activeElement === titleRef.current) {
+          e.preventDefault();
+          (e.shiftKey ? closeButtonRef : privacyRef).current?.focus();
+          return;
+        }
+
         const focusable = Array.from(
           dialogRef.current.querySelectorAll<HTMLElement>(
             'a[href], button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])',
@@ -161,7 +170,7 @@ function QuickDrawOverlayContent({
   }, [phase]);
 
   const { card, isReversed } = drawnCard;
-  const { keywords, core, action, boundary } = buildLocalQuickAnalysis(drawnCard);
+  const { keywords, core, action } = buildLocalQuickAnalysis(drawnCard);
 
   const isFlipped = phase === "flipping" || phase === "revealed";
   const isRevealed = phase === "revealed";
@@ -303,30 +312,29 @@ function QuickDrawOverlayContent({
                   )}
 
                   <div className="font-serif text-[1.0625rem] leading-[1.8] text-text-body">
-                    <p className="mb-2 font-sans text-xs text-text-muted">本地牌义提示 · 不消耗 AI 额度</p>
                     <p ref={coreRef} className="mb-4 font-semibold text-ink">{core}</p>
                     <aside className="mt-6 border-l border-terracotta pl-4 text-terracotta-ink">
                       <span className="mb-1 block font-mono text-xs font-semibold tracking-[0.11em]">今天可以试试</span>
                       <p className="italic">{action}</p>
                     </aside>
-                    <p className="mt-5 font-sans text-sm leading-relaxed text-text-muted">{boundary}</p>
                   </div>
 
                   <p className="mt-5 border-t border-paper-border pt-4 text-sm leading-relaxed text-text-body">
-                    继续后由快速塔罗师解读这张牌，将使用一次 AI 解读额度。
-                    {anonymousDailyReadingLimit !== undefined && `游客每日最多 ${anonymousDailyReadingLimit} 次。`}
-                    {" "}<a href="/privacy" target="_blank" rel="noopener noreferrer" className="underline underline-offset-4">使用与隐私说明</a>
+                    {isGuest
+                      ? `继续解读将使用 1 次 AI 额度，游客每日最多 ${anonymousDailyReadingLimit} 次。`
+                      : "普通账号每次初读使用 1 次 AI 额度。"}{" "}
+                    <a ref={privacyRef} tabIndex={0} href="/privacy" target="_blank" rel="noopener noreferrer" className="whitespace-nowrap underline underline-offset-4">使用与隐私说明</a>
                   </p>
                   <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-2">
                     <m.button
                       type="button"
                       onClick={() => onDeepReading(flowId)}
-                      initial={{ opacity: 0, y: 8 }}
+                      initial={reduceMotion ? false : { opacity: 0, y: 8 }}
                       animate={{ opacity: 1, y: 0 }}
                       transition={{ delay: 0.3, duration: 0.3 }}
                       className="inline-flex min-h-12 items-center gap-3 bg-terracotta-ink px-5 py-3 font-serif text-base text-paper transition-colors hover:bg-terracotta-active focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo"
                     >
-                      <span>继续看这张牌的 AI 解读</span>
+                      <span>继续 AI 解读</span>
                       <LegacyIcon name="arrow_forward" className="text-base" />
                     </m.button>
                     <button

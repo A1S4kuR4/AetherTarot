@@ -5,14 +5,13 @@ import { useRouter } from "next/navigation";
 import { getAllSpreads } from "@aethertarot/domain-tarot";
 import type { DrawnCard } from "@aethertarot/shared-types";
 import { drawCardsForSpread } from "@/lib/tarotDraw";
+import { getQuickReadingTarget } from "@/lib/quickReadingFlow";
 import { beginGrowthReadingFlow } from "@/lib/growth-attribution";
 import { useReading } from "@/context/ReadingContext";
 import IntroCover from "../IntroCover";
 import QuickDrawOverlay from "../QuickDrawOverlay";
 
 const singleSpread = getAllSpreads().find((spread) => spread.id === "single");
-const QUICK_DRAW_QUESTION =
-  "我还不知道具体要问什么，请抽取我当下最需要看见的状态。";
 
 interface IntroSectionProps {
   anonymousDailyReadingLimit: number;
@@ -41,13 +40,14 @@ export default function IntroSection({ anonymousDailyReadingLimit }: IntroSectio
   const handleDeepReading = useCallback((flowId: string | null) => {
     if (isNavigating || !drawnCard || !singleSpread) return;
     setIsNavigating(true);
-    setQuestion(QUICK_DRAW_QUESTION);
+    const target = getQuickReadingTarget();
+    setQuestion(target.question, target.source);
     setAgentProfile("lite");
     setDrawSource("digital_random");
     setSelectedSpread(singleSpread);
     beginGrowthReadingFlow(flowId);
     completeRitual([drawnCard]);
-    router.push("/quick-reading");
+    router.push(target.path);
   }, [
     isNavigating,
     drawnCard,

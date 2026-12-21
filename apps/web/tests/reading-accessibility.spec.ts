@@ -46,7 +46,7 @@ async function startReading(
   await page.keyboard.press("Enter");
 
   const decisionHeading = page.getByRole("heading", {
-    name: /重大现实决定前的校准|重大决策风险提示/,
+    name: "这次选择，什么最重要？",
   });
 
   if (await decisionHeading.isVisible().catch(() => false)) {

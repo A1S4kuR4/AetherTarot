@@ -62,7 +62,8 @@ test("reveals locally, returns focus, then sends the same card only on explicit 
   const dialog = page.getByRole("dialog", { name: "当下之镜" });
   await trigger.locator("img:last-child").click();
   await dialog.getByRole("button", { name: "翻开牌面", exact: true }).click();
-  await expect(dialog.getByText(/仅供自我反思/)).toBeVisible();
+  await expect(dialog.getByText("今天可以试试")).toBeVisible();
+  await expect(dialog).not.toContainText(/仅供自我反思|本地牌义提示|决定权在你手中/);
   await dialog.getByRole("button", { name: "先停在这里" }).click();
   await expect(trigger).toBeFocused();
   expect(await page.evaluate(() => localStorage.getItem("aether_tarot_guest_history_v1"))).toBeFalsy();
@@ -76,7 +77,7 @@ test("reveals locally, returns focus, then sends the same card only on explicit 
   expect(card).toBeDefined();
   const isReversed = await dialog.getByText("逆位 · REVERSED").isVisible();
   expect(requests).toHaveLength(0);
-  await dialog.getByRole("button", { name: "继续看这张牌的 AI 解读" }).click();
+  await dialog.getByRole("button", { name: "继续 AI 解读" }).click();
   await expect(page).toHaveURL(/\/quick-reading$/);
   await expect(page.getByRole("img", { name, exact: true }).first()).toBeVisible({ timeout: 15000 });
   expect(requests).toHaveLength(1);

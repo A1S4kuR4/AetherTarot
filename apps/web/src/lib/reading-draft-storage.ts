@@ -7,6 +7,7 @@ import type {
   ReadingRequestCardInput,
 } from "@aethertarot/shared-types";
 import { restoreAgentProfile } from "@aethertarot/shared-types";
+import { resolveQuestionOrigin, type QuestionOrigin } from "./question-origin";
 
 export const READING_DRAFT_STORAGE_KEY = "aether_tarot_active_reading_v1";
 
@@ -15,6 +16,7 @@ export interface ReadingDraftSnapshot {
   requestId: string;
   threadId: string;
   question: string;
+  questionOrigin?: QuestionOrigin;
   spreadId: string;
   agentProfile: AgentProfile;
   drawSource: DrawSource;
@@ -25,6 +27,7 @@ export interface RestoredReadingDraft {
   requestId: string | null;
   threadId: string | null;
   question: string;
+  questionOrigin?: QuestionOrigin;
   selectedSpread: Spread;
   agentProfile: AgentProfile;
   drawSource: DrawSource;
@@ -71,6 +74,7 @@ export function buildReadingDraftSnapshot({
   requestId,
   threadId,
   question,
+  questionOrigin,
   selectedSpread,
   agentProfile,
   drawSource,
@@ -79,6 +83,7 @@ export function buildReadingDraftSnapshot({
   requestId: string;
   threadId?: string;
   question: string;
+  questionOrigin?: QuestionOrigin;
   selectedSpread: Spread;
   agentProfile: AgentProfile;
   drawSource: DrawSource;
@@ -89,6 +94,7 @@ export function buildReadingDraftSnapshot({
     requestId,
     threadId: threadId ?? requestId,
     question: question.trim(),
+    questionOrigin,
     spreadId: selectedSpread.id,
     agentProfile,
     drawSource,
@@ -187,6 +193,11 @@ export function parseReadingDraftSnapshot(
     requestId,
     threadId,
     question,
+    questionOrigin: resolveQuestionOrigin(
+      parsed.questionOrigin, question,
+      normalizedAgentProfile === "lite" && selectedSpread.id === "single" &&
+        drawSource === "digital_random" && drawnCards.length === 1,
+    ),
     selectedSpread,
     agentProfile: restoreAgentProfile(agentProfile, (original, fallback) => {
       const valueType = original === null

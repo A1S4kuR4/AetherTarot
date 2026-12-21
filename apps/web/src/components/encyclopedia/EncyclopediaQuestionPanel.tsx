@@ -124,6 +124,13 @@ export default function EncyclopediaQuestionPanel({
     }
   };
 
+  const boundaryNote = queryState.data?.boundary_note;
+  const visibleBoundary = boundaryNote?.trim() ? boundaryNote : null;
+  const answer = queryState.data?.answer ?? "";
+  // The API keeps the safety suffix for non-visual clients. Only remove its exact duplicate.
+  const suffix = visibleBoundary && `\n\n边界提醒：${visibleBoundary}`;
+  const visibleAnswer = suffix && answer.endsWith(suffix) ? answer.slice(0, -suffix.length) : answer;
+
   const quickQuestions = [
     `这张牌逆位怎么理解？`,
     `${activeCard.name} 在关系问题里常见含义是什么？`,
@@ -204,10 +211,11 @@ export default function EncyclopediaQuestionPanel({
 
       {queryState.status === "safety_intercept" ? (
         <div
+          role="alert"
           data-testid="encyclopedia-safety-intercept"
-          className="space-y-3 border-l border-red-900/30 px-4 py-4 text-sm text-red-200"
+          className="space-y-3 border-l border-terracotta-ink px-4 py-4 text-sm text-text-body"
         >
-          <div className="flex items-center gap-2 font-medium text-red-300">
+          <div className="flex items-center gap-2 font-medium text-terracotta-ink">
             <LegacyIcon name="gavel" className="text-lg" />
             <span>现实安全优先</span>
           </div>
@@ -218,9 +226,10 @@ export default function EncyclopediaQuestionPanel({
                 <a
                   key={link}
                   href={link}
+                  tabIndex={0}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="break-all text-xs text-red-300 underline hover:text-red-200"
+                  className="break-all text-sm text-terracotta-ink underline underline-offset-4 hover:text-terracotta-active focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-indigo-ink"
                 >
                   {link}
                 </a>
@@ -235,14 +244,14 @@ export default function EncyclopediaQuestionPanel({
           data-testid="encyclopedia-agent-answer"
           className="space-y-5 border-y border-paper-border py-6"
         >
-          <p className="text-sm text-text-muted">回答由 AI 生成，请对照下方来源核实。</p>
+          <p className="text-sm text-text-muted">回答由 AI 生成</p>
           <p className="whitespace-pre-line text-sm leading-[1.8] text-text-body">
-            {queryState.data.answer}
+            {visibleAnswer}
           </p>
 
-          {queryState.data.boundary_note ? (
-            <div className="border-l border-terracotta/40 pl-4 text-xs leading-relaxed text-terracotta">
-              {queryState.data.boundary_note}
+          {visibleBoundary ? (
+            <div className="border-l border-terracotta/40 pl-4 text-sm leading-relaxed text-terracotta-ink">
+              {visibleBoundary}
             </div>
           ) : null}
 

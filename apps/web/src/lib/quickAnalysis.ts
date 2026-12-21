@@ -9,7 +9,6 @@ export interface QuickAnalysis {
   core: string;
   keywords: string[];
   action: string;
-  boundary: string;
 }
 
 type LocalPrompt = Pick<QuickAnalysis, "core" | "action">;
@@ -34,9 +33,8 @@ export function buildLocalQuickAnalysis({ card, isReversed }: DrawnCard): QuickA
   const keywords = isReversed ? card.reversedKeywords : card.uprightKeywords;
 
   return {
-    core: `${card.name}（${isReversed ? "逆位" : "正位"}） ${prompt.core}`,
+    core: prompt.core,
     keywords: keywords.slice(0, 3),
     action: prompt.action,
-    boundary: "牌面提示仅供自我反思，无法预测未来。决定权在你手中。",
   };
 }

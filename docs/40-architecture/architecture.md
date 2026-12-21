@@ -149,6 +149,7 @@ Agent core 的内部 state 包含 `agent_step_count`、`max_agent_steps`、`agen
 - `reading_feedback` 记录 completed reading 的轻量质量反馈；登录用户按 `user_id`、游客按 salted IP hash 校验 reading 归属，并限制同一主体每次 reading 只提交一次
 - `growth_events` 保存首方 UTM 归因和 `page_view / reading_started / reading_completed / feedback_submitted` 四阶段漏斗；只保存 referrer hostname，不保存完整来源 URL、页面 query 或解读正文
 - `stored_readings` 记录登录账号的 completed reading 回放数据，按 `user_id + reading_id` 唯一约束幂等保存；列表读取必须限量，默认最近 50 条
+- 历史条目的可选 `questionOrigin` 只控制问题的展示。账号保存时映射到现有 `stored_readings.reading` JSON 的 `_question_origin`，列表读取时校验并还原到历史条目顶层，结构化正文解析器丢弃该存储字段。旧数据无需回填，游客历史与账号待同步队列沿用各自的身份隔离方式。该标记不改变 `StructuredReading`、阅读请求或数据库表结构。
 - `/admin` 与 `/api/admin/*` 只允许 `role = admin`
 - `role = admin` 账号用于维护和压力测试，跳过个人次数与 IP 分钟防刷；真实 LLM 调用仍计入全站每日 token 硬上限，也不跳过登录、白名单、admin 鉴权或 telemetry
 

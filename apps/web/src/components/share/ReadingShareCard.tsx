@@ -539,8 +539,6 @@ function SpreadHeading({
       </h2>
       <p className="mt-1 font-mono text-[9px] tracking-[0.14em] text-text-muted">
         {String(cardCount).padStart(2, "0")} {SHARE_FIXED_COPY.cardCountUnit}
-        <span className="mx-1.5">·</span>
-        {spreadName}
       </p>
     </div>
   );
@@ -575,24 +573,16 @@ export function ReadingShareCard({ model }: ReadingShareCardProps) {
     synthesis,
     guidance,
     safetyNote,
-    confidenceNote,
   } = model;
   const budget = getContentBudget(cards.length);
   const exportedDate = formatExportedDate(model.exportedAt);
   const isHighCardCount = cards.length >= 8;
   const isDenseMinimal = mode === "minimal" && cards.length >= 9;
 
-  // Summary mode competes for vertical space with the card grid.
-  // Cap text aggressively so the summary box never needs overflow-hidden.
-  // At 8+ cards the grid becomes a compact text list, freeing space for text.
-  const synthesisLines = safetyNote
-    ? 1
-    : Math.min(budget.maxSynthesisLines, isHighCardCount ? 4 : 3);
-  const questionLines = safetyNote
-    ? 1
-    : Math.min(budget.maxQuestionLines, 2);
-  const confidenceLines = 1;
-  const guidanceCount = safetyNote ? 0 : isHighCardCount ? 2 : 1;
+  // Reserve the full safety note before allocating space to optional text.
+  const synthesisLines = safetyNote ? 1 : budget.maxSynthesisLines;
+  const questionLines = safetyNote ? 1 : budget.maxQuestionLines;
+  const guidanceCount = safetyNote ? 0 : budget.maxGuidanceCount;
 
   return (
     <div
@@ -674,16 +664,6 @@ export function ReadingShareCard({ model }: ReadingShareCardProps) {
                 lineHeight={1.55}
                 emphasis
               />
-
-              {confidenceNote && !safetyNote && (
-                <TextSection
-                  label={SHARE_FIXED_COPY.confidenceLabel}
-                  text={confidenceNote}
-                  maxLines={confidenceLines}
-                  fontSize={12}
-                  lineHeight={1.5}
-                />
-              )}
 
               <GuidanceList items={guidance} maxCount={guidanceCount} />
             </div>

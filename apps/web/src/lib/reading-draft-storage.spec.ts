@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { DrawnCard, Spread, TarotCard } from "@aethertarot/shared-types";
+import { QUICK_DRAW_QUESTION } from "./quickReadingFlow";
 import {
   buildReadingDraftSnapshot,
   parseReadingDraftSnapshot,
@@ -44,6 +45,24 @@ const drawnCards: DrawnCard[] = [
 const requestId = "00000000-0000-4000-8000-000000000001";
 
 describe("reading draft storage", () => {
+  it.each([
+    [QUICK_DRAW_QUESTION, "system", "system"],
+    [QUICK_DRAW_QUESTION, "user", "user"],
+    [QUICK_DRAW_QUESTION, undefined, undefined],
+    ["我想整理哪一件事？", "system", undefined],
+  ] as const)("restores the explicit origin of %s (%s)", (question, questionOrigin, expected) => {
+    const snapshot = buildReadingDraftSnapshot({
+      requestId, question, questionOrigin, selectedSpread: spread, agentProfile: "lite",
+      drawSource: "digital_random", drawnCards,
+    });
+    const restored = parseReadingDraftSnapshot(JSON.stringify(snapshot), {
+      findSpreadById: () => spread,
+      findCardById: () => card,
+    });
+    expect(restored?.question).toBe(question);
+    expect(restored?.questionOrigin).toBe(expected);
+  });
+
   it("uses a stable session storage key", () => {
     expect(READING_DRAFT_STORAGE_KEY).toBe("aether_tarot_active_reading_v1");
   });

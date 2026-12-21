@@ -1,4 +1,4 @@
-export const AI_NOTICE = "内容由 AI 生成，仅供自我反思。";
+export const AI_NOTICE = "内容由 AI 生成";
 
 export const BRAND = {
   shortName: "灵语塔罗",

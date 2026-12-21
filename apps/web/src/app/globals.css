@@ -991,13 +991,6 @@
     opacity: 0.5;
   }
 
-  .new-reading-quick-group {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    width: 100%;
-  }
-
   .new-reading-quick-button {
     width: 100%;
     min-height: 2.75rem;
@@ -1012,15 +1005,6 @@
 
   .new-reading-quick-button:hover:not(:disabled) {
     color: var(--color-terracotta-ink);
-  }
-
-  .new-reading-quick-help {
-    margin: 0.1rem 0 0;
-    color: var(--color-text-muted);
-    font-family: var(--font-serif);
-    font-size: 0.75rem;
-    text-align: center;
-    white-space: nowrap;
   }
 
   .new-reading-quota-note {
@@ -1151,35 +1135,12 @@
     text-wrap: balance;
   }
 
-  .new-reading-dialog > p:not(.new-reading-section-mark) {
+  .new-reading-dialog > p {
     margin: 0.75rem 0 0;
     color: var(--color-text-body);
     font-family: var(--font-serif);
     font-size: 0.9375rem;
     line-height: 1.7;
-  }
-
-  .new-reading-dialog-comparison {
-    display: grid;
-    gap: 0.5rem;
-    margin-top: 1rem;
-  }
-
-  .new-reading-dialog-comparison > div {
-    display: grid;
-    gap: 0.2rem;
-    border: 1px solid var(--color-paper-border);
-    padding: 0.7rem 0.8rem;
-    color: var(--color-text-body);
-    font-family: var(--font-serif);
-    font-size: 0.8125rem;
-    line-height: 1.5;
-  }
-
-  .new-reading-dialog-comparison strong {
-    color: var(--color-terracotta-ink);
-    font-family: var(--font-sans);
-    font-size: 0.75rem;
   }
 
   .new-reading-dialog-actions {
@@ -2489,16 +2450,6 @@
     background: var(--color-paper-raised);
   }
 
-  .reading-evidence-meta {
-    border-bottom: 1px solid var(--color-paper-border);
-    padding: 0.85rem 1.5rem;
-    color: var(--color-text-muted);
-    font-family: var(--font-mono);
-    font-size: 0.6875rem;
-    letter-spacing: 0.08em;
-    line-height: 1.6;
-  }
-
   .reading-evidence-grid {
     display: grid;
     gap: 1.75rem;
@@ -2600,7 +2551,6 @@
   @media (max-width: 640px) {
     .reading-spread-plate-head,
     .reading-spread-note,
-    .reading-evidence-meta,
     .reading-evidence-grid {
       padding-right: 1.1rem;
       padding-left: 1.1rem;

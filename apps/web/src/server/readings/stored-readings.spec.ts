@@ -3,9 +3,12 @@ import type {
   StructuredReading,
 } from "@aethertarot/shared-types";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { QUICK_DRAW_QUESTION } from "@/lib/quickReadingFlow";
+import { historyQuestionLabel } from "@/lib/question-origin";
 import {
   listStoredReadings,
   migrateStoredReadings,
+  parseStoredReadingHistoryEntry,
   saveStoredReading,
 } from "@/server/readings/stored-readings";
 
@@ -104,6 +107,42 @@ function createQueryMock(data: unknown[] = []) {
 describe("stored readings service", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+  });
+
+  it.each(["system", "user", undefined] as const)(
+    "round trips %s provenance without changing the reading payload",
+    async (questionOrigin) => {
+      const entry = buildEntry();
+      entry.questionOrigin = questionOrigin;
+      entry.reading.question = QUICK_DRAW_QUESTION;
+      const query = createQueryMock();
+      mocks.createAdminClient.mockReturnValue({ from: vi.fn(() => query) });
+      expect((await saveStoredReading(USER_ID, entry)).error).toBeNull();
+      const row: unknown = query.upsert.mock.calls.flat()[0];
+      const reload = createQueryMock([row]);
+      mocks.createAdminClient.mockReturnValue({ from: vi.fn(() => reload) });
+      const { data } = await listStoredReadings(USER_ID);
+      expect(data?.[0]?.reading).toEqual(entry.reading);
+      expect(data?.[0]?.questionOrigin).toBe(questionOrigin);
+      if (!data?.[0]) throw new Error("expected history entry");
+      const label = questionOrigin === "system" ? "当下之镜"
+        : questionOrigin === "user" ? `"${QUICK_DRAW_QUESTION}"` : QUICK_DRAW_QUESTION;
+      expect(historyQuestionLabel(data[0], true)).toBe(label);
+    },
+  );
+
+  it("cannot hide a written question behind an invalid or forged system marker", () => {
+    const entry = buildEntry();
+    entry.questionOrigin = "system";
+    expect(historyQuestionLabel(entry)).toBe(entry.reading.question);
+    expect(parseStoredReadingHistoryEntry(entry)?.questionOrigin).toBeUndefined();
+    entry.reading.question = QUICK_DRAW_QUESTION;
+    entry.reading.agent_profile = "standard";
+    expect(parseStoredReadingHistoryEntry(entry)?.questionOrigin).toBeUndefined();
+    entry.reading.agent_profile = "lite";
+    entry.spreadId = "other";
+    expect(parseStoredReadingHistoryEntry(entry)?.questionOrigin).toBeUndefined();
+    expect(parseStoredReadingHistoryEntry({ ...entry, questionOrigin: 42 })?.reading).toEqual(entry.reading);
   });
 
   it("ignores replayed account entries so a late retry cannot overwrite notes", async () => {

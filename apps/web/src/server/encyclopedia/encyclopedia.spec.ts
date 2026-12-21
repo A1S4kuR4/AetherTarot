@@ -359,6 +359,20 @@ describe("encyclopedia LLM provider", () => {
     content: "核心牌义\n愚者代表原点、空无与未被限定的可能性。",
   };
 
+  it.each([null, "这里已经有独立的边界提示。"])("requests exactly one safety reminder when needed (%s)", async (boundaryNote) => {
+    let body = "";
+    const provider = new LlmEncyclopediaProvider(providerConfig, async (_url, init) => {
+      body = String(init?.body);
+      return Response.json({ choices: [{ message: { content: JSON.stringify({
+        answer: "愚者代表新的起点。", related_cards: [], related_concepts: [], related_spreads: [],
+      }) } }] });
+    }, buildTokenGate());
+    await provider.generateAnswer({ query: "愚者是什么意思？", sources: [source], boundaryNote });
+    expect(body.includes("请勿复述")).toBe(Boolean(boundaryNote));
+    expect(body.includes("再温和提醒")).toBe(!boundaryNote);
+    expect(body).toContain("Do not draw cards");
+  });
+
   it("normalizes valid JSON answer payloads", async () => {
     const provider = new LlmEncyclopediaProvider(
       providerConfig,

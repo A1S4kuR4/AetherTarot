@@ -133,6 +133,8 @@ async function expectTrustPath(page: Page) {
   await expect(evidenceSection.getByRole("heading", { name: "你的问题" })).toBeVisible();
   await expect(evidenceSection.getByRole("heading", { name: "牌面线索" })).toBeVisible();
   await expect(evidenceSection.getByRole("heading", { name: "解读逻辑" })).toBeVisible();
+  await expect(evidenceSection.locator(".reading-evidence-meta")).toHaveCount(0);
+  await expect(evidenceSection).not.toContainText("未验证引用不会展示");
 }
 
 async function expectElementBefore(
@@ -164,21 +166,11 @@ async function expectElementBefore(
     .toBe(true);
 }
 
-async function expectReadingQuickReady(
+async function expectReadingBodyReady(
   page: Page,
   timeout = 60000,
 ) {
-  await expect
-    .poll(
-      async () => {
-        const quickSection = page.locator("#reading-quick").first();
-        const quickLabel = page.getByText("当下的关键启示").first();
-        return (await quickSection.isVisible().catch(() => false))
-          || (await quickLabel.isVisible().catch(() => false));
-      },
-      { timeout },
-    )
-    .toBe(true);
+  await expect(page.locator(".reading-synthesis-body p").first()).toBeVisible({ timeout });
 }
 
 async function fillTextarea(
@@ -425,7 +417,7 @@ async function holdToStart(page: Page) {
         .catch(() => false),
       page
         .getByRole("heading", {
-          name: /重大现实决定前的校准|重大决策风险提示/,
+          name: "这次选择，什么最重要？",
         })
         .waitFor({ state: "visible", timeout: 1000 })
         .then(() => true)
@@ -615,13 +607,18 @@ async function revealQuickDrawAndStartDeepReading(page: Page) {
   const revealButton = page.getByRole("button", { name: "翻开牌面", exact: true });
   await expect(revealButton).toBeEnabled({ timeout: 3000 });
   await revealButton.click();
-  await page.getByRole("button", { name: "继续看这张牌的 AI 解读" }).click();
+  await page.getByRole("button", { name: "继续 AI 解读" }).click();
 }
 
 async function expectChapterSequence(page: Page, numerals: string[]) {
+  const hasLead = await page.locator("#reading-quick").isVisible();
+  const expected = hasLead ? numerals : numerals.slice(0, -1);
   await expect(page.locator(".reading-chapter-number")).toHaveText(
-    numerals.map((numeral) => `CHAPTER ${numeral}`),
+    expected.map((numeral) => `CHAPTER ${numeral}`),
   );
+  const nav = page.getByTestId("desktop-reading-nav");
+  await expect(nav.locator("a")).toHaveCount(expected.length);
+  await expect(nav.locator('a[href="#reading-quick"]')).toHaveCount(hasLead ? 1 : 0);
 }
 
 async function completeFollowup(
@@ -968,9 +965,11 @@ test.describe("AetherTarot smoke flow", () => {
         name: '"我该如何看待当前的职业选择？"',
       }),
     ).toBeVisible({ timeout: 10000 });
-    await expectReadingQuickReady(page);
+    await expectReadingBodyReady(page);
     await expectHeroImageLoading(page, 3);
-    await expectElementBefore(page, "[data-testid='hero-spread-display']", "#reading-quick");
+    await expectElementBefore(page, "[data-testid='hero-spread-display']", "#reading-cards");
+    await expect(page.getByText("内容由 AI 生成", { exact: true })).toHaveCount(1);
+    await expect(page.getByText(/一个小前提|试着问自己——/)).toHaveCount(0);
     await expectTrustPath(page);
     await expect(page.locator("#reading-followup").getByRole("heading", { name: "回望与觉察" })).toBeVisible();
     await expect(page.locator("#reading-feedback")).toHaveCount(0);
@@ -984,12 +983,11 @@ test.describe("AetherTarot smoke flow", () => {
     await expect(page.getByText(/^FIG\. 01/)).toHaveCount(0);
     await expect(page.getByRole("heading", { name: "串联在一起的故事" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "可以带走的思考" })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "温柔的提醒" })).toBeVisible();
+    await expect(page.locator("#reading-boundary")).toHaveCount(0);
     await completeFollowup(page);
     await expectChapterSequence(page, ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X"]);
     const desktopNav = page.getByTestId("desktop-reading-nav");
     await expect(desktopNav).toBeVisible();
-    await expect(desktopNav.locator("a")).toHaveCount(10);
     await expect(page.getByText("使用牌阵：圣三角")).toBeVisible();
     await desktopNav.getByRole("link", { name: "依据" }).click();
     await expect(page.locator("#reading-evidence")).toBeInViewport();
@@ -1042,7 +1040,7 @@ test.describe("AetherTarot smoke flow", () => {
     await revealQuickDrawAndStartDeepReading(page);
 
     await expect(page).toHaveURL(/\/reading$/, { timeout: 10000 });
-    await expectReadingQuickReady(page);
+    await expectReadingBodyReady(page);
     await expect(
       page.getByRole("heading", { level: 1, name: '"我现在最该注意什么？"' }),
     ).toBeVisible();
@@ -1075,7 +1073,7 @@ test.describe("AetherTarot smoke flow", () => {
     await revealQuickDrawAndStartDeepReading(page);
 
     await expect(page).toHaveURL(/\/reading$/, { timeout: 10000 });
-    await expect(page.getByText("正在确认访问与本次牌阵…")).toBeVisible();
+    await expect(page.getByText("正在整理牌面线索…")).toBeVisible();
 
     try {
       await expect.poll(() => requests.length).toBe(1);
@@ -1087,7 +1085,7 @@ test.describe("AetherTarot smoke flow", () => {
 
     await expect(page).toHaveURL(/\/reading$/);
     await expect(page.getByText(`"${question}"`)).toBeVisible();
-    await expectReadingQuickReady(page);
+    await expectReadingBodyReady(page);
     expect(requests).toHaveLength(2);
     expect(requests[1]).toEqual(requests[0]);
   });
@@ -1103,7 +1101,7 @@ test.describe("AetherTarot smoke flow", () => {
     await revealQuickDrawAndStartDeepReading(page);
 
     await expect(page).toHaveURL(/\/reading$/, { timeout: 10000 });
-    await expectReadingQuickReady(page);
+    await expectReadingBodyReady(page);
     await expect(page.getByTestId("reading-hero-meta")).toContainText("单牌启示");
     await expect(page.getByTestId("reading-hero-meta")).not.toContainText("圣三角");
     await expect(page.getByRole("button", { name: "生成整合深读" })).toHaveCount(0);
@@ -1163,7 +1161,7 @@ test.describe("AetherTarot smoke flow", () => {
 
     // Feedback
     const feedbackSection = page.locator("#reading-feedback");
-    await expectElementBefore(page, "#reading-feedback", "#reading-boundary");
+    await expect(page.locator("#reading-boundary")).toHaveCount(0);
     await expectElementBefore(page, "#reading-feedback", "#reading-notes");
     await feedbackSection.getByRole("button", { name: "有帮助" }).click();
     await feedbackSection.getByRole("button", { name: "提交反馈" }).click();
@@ -1449,7 +1447,7 @@ test.describe("AetherTarot smoke flow", () => {
   }) => {
     await startReading(page, "我应该离婚吗？", /单牌启示/i);
     await expect(page.getByRole("heading", {
-      name: /重大现实决定前的校准|重大决策风险提示/,
+      name: "这次选择，什么最重要？",
     })).toBeVisible();
     const decisionContinueButton = page.getByRole("button", {
       name: /我已了解，继续解读/i,
@@ -1500,7 +1498,7 @@ test.describe("AetherTarot smoke flow", () => {
     await page.getByTestId("new-reading-actions").getByRole("button", { name: "当下之镜 →" }).click();
 
     await expect(page.getByRole("heading", {
-      name: /重大现实决定前的校准|重大决策风险提示/,
+      name: "这次选择，什么最重要？",
     })).toBeVisible();
     const decisionContinueButton = page.getByRole("button", {
       name: /我已了解，继续解读/i,
@@ -1846,7 +1844,7 @@ test.describe("AetherTarot smoke flow", () => {
     });
     await expect(page.getByTestId("hero-spread-display")).toBeVisible();
     await expect(page.getByTestId("hero-spread-display").locator("img")).toHaveCount(7);
-    await expectReadingQuickReady(page);
+    await expectReadingBodyReady(page);
     await page.getByRole("link", { name: "逐牌" }).click();
     await expect(page.locator("#reading-cards")).toBeInViewport();
     await page.getByRole("link", { name: "思考" }).click();
@@ -2048,15 +2046,16 @@ test.describe("AetherTarot smoke flow", () => {
     await drawCards(page, 3);
     await revealSpread(page);
     await enterReading(page);
-    await expectReadingQuickReady(page);
+    await expectReadingBodyReady(page);
 
     const mobileNav = page.getByTestId("mobile-reading-nav");
     await expect(mobileNav).toBeVisible();
 
     const anchors = mobileNav.locator("a");
-    await expect(anchors).toHaveCount(8);
+    const hasLead = await page.locator("#reading-quick").isVisible();
+    await expect(anchors).toHaveCount(hasLead ? 8 : 7);
     await expect(mobileNav.getByText("牌阵")).toBeVisible();
-    await expect(mobileNav.getByText("核心")).toBeVisible();
+    await expect(mobileNav.getByText("核心")).toHaveCount(hasLead ? 1 : 0);
     await expect(mobileNav.getByText("依据")).toBeVisible();
     await expect(mobileNav.getByText("逐牌")).toBeVisible();
     await expect(mobileNav.getByText("综合")).toBeVisible();

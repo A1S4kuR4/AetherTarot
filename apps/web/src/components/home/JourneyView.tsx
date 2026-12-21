@@ -5,12 +5,13 @@ import { useRouter } from "next/navigation";
 import type { ReadingHistoryEntry } from "@aethertarot/shared-types";
 import { HistoryStatus } from "@/components/history/HistoryStatus";
 import { useReading } from "@/context/ReadingContext";
+import { historyQuestionLabel } from "@/lib/question-origin";
 import { cn } from "@/lib/utils";
 import LegacyIcon from "@/components/ui/LegacyIcon";
 
 export default function JourneyView() {
   const router = useRouter();
-  const { history, historyStatus, selectHistoryReading, continueFromHistoryReading } = useReading();
+  const { history, selectHistoryReading, continueFromHistoryReading } = useReading();
   const [viewMode, setViewMode] = useState<"timeline" | "themes">("timeline");
 
   const themeClusters = useMemo(() => {
@@ -104,77 +105,63 @@ export default function JourneyView() {
         </div>
 
         <HistoryStatus />
-        {history.length > 0 ? (
-          <AnimatePresence mode="wait">
-            {viewMode === "timeline" ? (
-              <motion.div
-                key="timeline"
-                initial={{ opacity: 0, x: -10 }}
-                animate={{ opacity: 1, x: 0 }}
-                exit={{ opacity: 0, x: 10 }}
-                className="divide-y divide-paper-border"
-              >
-                {history.map((entry, index) => (
-                  <HistoryCard
-                    key={entry.id}
-                    entry={entry}
+        <AnimatePresence mode="wait">
+          {viewMode === "timeline" ? (
+            <motion.div
+              key="timeline"
+              initial={{ opacity: 0, x: -10 }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={{ opacity: 0, x: 10 }}
+              className="divide-y divide-paper-border"
+            >
+              {history.map((entry, index) => (
+                <HistoryCard
+                  key={entry.id}
+                  entry={entry}
+                  index={index}
+                  onReplay={() => handleSelectHistory(entry)}
+                  onContinue={() => handleContinueLine(entry)}
+                />
+              ))}
+            </motion.div>
+          ) : (
+            <motion.div
+              key="themes"
+              initial={{ opacity: 0, x: 10 }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={{ opacity: 0, x: -10 }}
+              className="grid gap-12 lg:grid-cols-[minmax(0,1fr)_12rem]"
+            >
+              <div className="space-y-12">
+                {themeClusters.map((cluster, index) => (
+                  <ThemeClusterCard
+                    key={cluster.name}
+                    cluster={cluster}
                     index={index}
-                    onReplay={() => handleSelectHistory(entry)}
-                    onContinue={() => handleContinueLine(entry)}
+                    onSelectEntry={handleSelectHistory}
+                    onContinueEntry={handleContinueLine}
                   />
                 ))}
-              </motion.div>
-            ) : (
-              <motion.div
-                key="themes"
-                initial={{ opacity: 0, x: 10 }}
-                animate={{ opacity: 1, x: 0 }}
-                exit={{ opacity: 0, x: -10 }}
-                className="grid gap-12 lg:grid-cols-[minmax(0,1fr)_12rem]"
-              >
-                <div className="space-y-12">
+              </div>
+              <aside className="hidden border-l border-paper-border pl-5 lg:sticky lg:top-24 lg:block lg:self-start">
+                <p className="manuscript-label">THEME INDEX</p>
+                <ol className="mt-4 space-y-2">
                   {themeClusters.map((cluster, index) => (
-                    <ThemeClusterCard
-                      key={cluster.name}
-                      cluster={cluster}
-                      index={index}
-                      onSelectEntry={handleSelectHistory}
-                      onContinueEntry={handleContinueLine}
-                    />
+                    <li key={`index-${cluster.name}`}>
+                      <a
+                        href={`#journey-theme-${index}`}
+                        className="flex gap-2 text-xs leading-5 text-text-muted transition-colors hover:text-terracotta"
+                      >
+                        <span className="font-mono text-[10px] text-terracotta-ink">{String(index + 1).padStart(2, "0")}</span>
+                        {cluster.name}
+                      </a>
+                    </li>
                   ))}
-                </div>
-                <aside className="hidden border-l border-paper-border pl-5 lg:sticky lg:top-24 lg:block lg:self-start">
-                  <p className="manuscript-label">THEME INDEX</p>
-                  <ol className="mt-4 space-y-2">
-                    {themeClusters.map((cluster, index) => (
-                      <li key={`index-${cluster.name}`}>
-                        <a
-                          href={`#journey-theme-${index}`}
-                          className="flex gap-2 text-xs leading-5 text-text-muted transition-colors hover:text-terracotta"
-                        >
-                          <span className="font-mono text-[10px] text-terracotta-ink">{String(index + 1).padStart(2, "0")}</span>
-                          {cluster.name}
-                        </a>
-                      </li>
-                    ))}
-                  </ol>
-                </aside>
-              </motion.div>
-            )}
-          </AnimatePresence>
-        ) : historyStatus === "ready" ? (
-          <div className="border-y border-paper-border py-20 text-center">
-            <LegacyIcon
-              name="auto_awesome"
-              className="mb-5 text-3xl text-terracotta/60"
-            />
-            <p className="manuscript-label">FIRST ENTRY</p>
-            <h3 className="font-serif text-xl text-ink">尚无回溯线索</h3>
-            <p className="mt-2 text-sm text-text-muted">
-              你还没有在这里留下过印记。
-            </p>
-          </div>
-        ) : null}
+                </ol>
+              </aside>
+            </motion.div>
+          )}
+        </AnimatePresence>
       </section>
     </div>
   );
@@ -203,7 +190,7 @@ function HistoryCard({
       </p>
       <div className="min-w-0 border-l border-paper-border pl-5 transition-colors group-hover:border-terracotta/70">
         <h3 className="text-balance font-serif text-lg leading-8 text-ink transition-colors group-hover:text-terracotta md:text-xl">
-          {`"${entry.reading.question}"`}
+          {historyQuestionLabel(entry, true)}
         </h3>
         <p className="mt-4 text-sm leading-7 text-text-muted">
           {entry.reading.themes.slice(0, 3).map((theme) => (
@@ -286,7 +273,7 @@ function ThemeClusterCard({
               </p>
               <div className="min-w-0">
                 <p className="line-clamp-2 font-serif text-base leading-7 text-ink">
-                  {entry.reading.question}
+                  {historyQuestionLabel(entry)}
                 </p>
               </div>
             </div>

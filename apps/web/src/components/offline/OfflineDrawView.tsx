@@ -187,7 +187,6 @@ export default function OfflineDrawView() {
         </h1>
         <p className="mx-auto mt-3 max-w-2xl text-sm leading-relaxed text-text-inverse-muted">
           请在线下完成洗牌、切牌与抽取，再按 {selectedSpread.name} 的位置顺序录入牌面。
-          实体抽牌只改变牌面来源，解读仍用于反思与启发。
         </p>
       </header>
 
@@ -371,7 +370,7 @@ export default function OfflineDrawView() {
 
           <div className="rounded-2xl border border-midnight-border-subtle p-5">
             <p className="text-sm leading-relaxed text-text-inverse-muted">
-              录入完成后，系统会按牌阵权威位置顺序进入揭示页。重复牌默认不可选，避免一副实体牌被录入两次。
+              每张牌只能录入一次。选错时，点「清空当前位置」再选。
             </p>
           </div>
 

@@ -80,7 +80,7 @@ export function FeedbackSection({
           className="mt-1"
         />
         <span>
-          我同意将这次解读与反馈在去标识化后用于内部质量评估。默认不授权，也不会影响反馈提交。
+          （可选）我同意将本次解读与反馈去标识化后用于内部质量评估。
         </span>
       </label>
       <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">

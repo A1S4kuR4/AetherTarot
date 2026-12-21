@@ -198,7 +198,10 @@ async function readPhase(
   const section = page.locator("#reading-cards");
   const labels = labelledCards(draw);
   if (new URL(page.url()).pathname === "/quick-reading") {
+    await expect(page.getByRole("heading", { level: 1 })).not.toContainText(genericQuestion);
     await expect(section.getByRole("img")).toHaveAccessibleName(labels[0].name);
+    await expect(section.getByRole("link", { name: labels[0].name, exact: true })).toBeVisible();
+    await expect(section).not.toContainText(/看到什么|它代表着|问题的核心能量。/);
     await expect(section).toContainText(labels[0].position);
     await expect(section.getByText(labels[0].orientation === "reversed" ? "逆位" : "正位", { exact: true })).toBeVisible();
   } else {
@@ -214,13 +217,13 @@ async function readPhase(
 }
 
 async function finish(
-  page: Page, draw: Draw, record: RecordStep, submissions: ReadingRequestPayload[], quick = false,
+  page: Page, draw: Draw, record: RecordStep, submissions: ReadingRequestPayload[],
+  quickPath?: "/reading" | "/quick-reading",
 ) {
   expect(submissions).toHaveLength(0);
-  const home = new URL(page.url()).pathname === "/";
-  const trigger = page.getByRole("button", { name: quick ? "继续看这张牌的 AI 解读" : "带着整组气候进入深读" });
+  const trigger = page.getByRole("button", { name: quickPath ? "继续 AI 解读" : "带着整组气候进入深读" });
   let reading = await readPhase(page, trigger, draw, record);
-  await expect(page).toHaveURL(home ? /\/quick-reading$/ : /\/reading$/);
+  await expect(page).toHaveURL(quickPath ?? "/reading");
   if (reading.requires_followup) {
     expect(await history(page)).toEqual([]);
     expect(await draft(page)).toMatchObject(draw);
@@ -250,8 +253,32 @@ test("home mirror keeps its card and uses the generic question", async ({ page, 
   await page.goto("/");
   await page.getByRole("button", { name: "抽一张当下之镜" }).click();
   const draw = await flip(page, "", record);
-  await finish(page, { ...draw, question: genericQuestion }, record, submissions, true);
+  await finish(page, { ...draw, question: genericQuestion }, record, submissions, "/quick-reading");
+  expect((await history(page))[0].questionOrigin).toBe("system");
 });
+
+for (const [input, path, origin] of [
+  ["  　 ", "/quick-reading", "system"],
+  [genericQuestion, "/reading", "user"],
+] as const) {
+  test(`new mirror preserves ${origin} question origin and new attribution`, async ({ page, record, submissions }) => {
+    const events: { event_type: string; entry_point: string; flow_id: string }[] = [];
+    await page.route("**/api/growth-events", async (route) => {
+      events.push(route.request().postDataJSON());
+      await route.fulfill({ json: { ok: true } });
+    });
+    await page.goto("/new");
+    await page.getByPlaceholder("今天，你想向内心询问什么？").fill(input);
+    await page.getByTestId("new-reading-actions").getByRole("button", { name: "当下之镜 →" }).click();
+    const draw = await flip(page, genericQuestion, record);
+    await finish(page, draw, record, submissions, path);
+    expect((await history(page))[0].questionOrigin).toBe(origin);
+    await expect.poll(() => events.some((event) => event.event_type === "reading_completed")).toBe(true);
+    const funnel = events.filter((event) => event.flow_id);
+    expect(new Set(funnel.map((event) => event.flow_id)).size).toBe(1);
+    expect(funnel.every((event) => event.entry_point === "new")).toBe(true);
+  });
+}
 
 test("question mirror replaces a previous spread, source and mode", async ({ page, record, submissions }) => {
   const prior: Setup = {
@@ -274,7 +301,7 @@ test("question mirror replaces a previous spread, source and mode", async ({ pag
     question, agentProfile: "sober", drawSource: "offline_manual", spreadId: "seven-card",
   }, record, previous);
   await page.getByTestId("new-reading-actions").getByRole("button", { name: "当下之镜 →" }).click();
-  await finish(page, await flip(page, question, record), record, submissions, true);
+  await finish(page, await flip(page, question, record), record, submissions, "/reading");
   expect(submissions[0].request_id).not.toBe(previous.requestId);
   expect(submissions[0].thread_id).not.toBe(previous.threadId);
 });

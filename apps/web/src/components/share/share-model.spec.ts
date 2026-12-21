@@ -147,6 +147,14 @@ describe("buildShareCardModel", () => {
     expect(model.synthesis).toBe("综合解读内容");
   });
 
+  it("omits a supplied prompt from the image only when its origin is known", () => {
+    const reading = createMockReading();
+    const options = { reading, drawnCards: createMockDrawnCards(), mode: "summary" as const };
+    expect(buildShareCardModel({ ...options, questionOrigin: "system" }).question).toBe("");
+    expect(buildShareCardModel({ ...options, questionOrigin: "user" }).question).toBe(reading.question);
+    expect(buildShareCardModel(options).question).toBe(reading.question);
+  });
+
   it("uses reveal image urls for card images", () => {
     const model = buildShareCardModel({
       reading: createMockReading(),
@@ -187,6 +195,7 @@ describe("buildShareCardModel", () => {
       mode: "summary",
     });
 
+    expect(model).not.toHaveProperty("confidenceNote");
     expect(model).not.toHaveProperty("sessionCapsule");
     expect(model).not.toHaveProperty("followupAnswers");
     expect(model).not.toHaveProperty("readingId");

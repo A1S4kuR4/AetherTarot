@@ -24,9 +24,9 @@
 - provider 生成内容在组装后必须经过强制安全验证；验证器与输入策略共享 Unicode/空格 normalized/compact 规则，以及 core / danger cue / context span 覆盖合同，可替换越界字段或整份用户可见正文，但必须保持同一 `StructuredReading` shape
 - 输入 classifier 与输出 validator 还共享一个全文标点/空白不敏感风险视图，用于升级被 `。！？；!?;` 拆开的高置信 core/action/target；常规分句视图仍独立处理局部安全 context，风险视图不得降级或扩大跨句豁免
 - 前端当前按“问题与阶段 metadata → 完整牌阵 → 当下的关键启示 → 逐牌展开 → 综合深读 → 可折叠证据路径 → 带回现实 → 继续理解 → 能量构成 → 反馈与边界 → 留下手记 → 页尾操作”的呈现顺序消费结果，不应把结构化结果重新折叠为单段长文。`/reading` 只为实际可见章节连续生成 Chapter 编号；快速解读复用的综合与指引组件默认不带 Chapter 标记。
-- 前端允许从既有字段派生“此刻的核心讯息”首屏摘要，但它不是协议字段：一句核心判断来自 `synthesis` 的安全截取，行动提醒来自 `reflective_guidance`，边界提醒来自 `confidence_note`
+- [Sprint 4 展示规则](../10-product/sprint-4-reading-copy.md)　核心章节可选，仅显示 `synthesis` 的原文首句。综合区显示余文或全文，`reflective_guidance` 在思考区展示。保留 `confidence_note` 的生成、验证和存储，不将它作为日常结果或导出图的固定提示。`safety_note` 按实际返回值展示。
 - 前端允许展示可折叠的“解读依据”（用户输入、牌面线索、解释连接）来降低迎合错觉；该展示仍必须保留 `cards[]`、`spread` 与 `synthesis` 的结构边界，不能反向要求 provider 输出隐藏推理过程
-- 两处「当下之镜」按运行时牌面 ID、方向读取本地核心讯息与行动，结合牌组关键词和边界说明展示。该内容不进入协议、历史或 `POST /api/reading`。
+- 两处「当下之镜」按运行时牌面 ID、方向读取本地观察、关键词和行动。该内容不进入协议、历史或 `POST /api/reading`。Sprint 4 将用途说明与提交前告知分开，继续时仍提交实际问题或通用问题，保留同牌同向和原始入口归因。
 - `/quick-reading` 是 `lite + single + 1 card` 的前端展示变体，不新增成功 response shape；深度解读仍消费同一个 `StructuredReading`
 
 ---
@@ -170,7 +170,7 @@ Final 的安全分类不会信任 initial 时的旧结论：每次 provider 前�
 
 前端流程信标。`standard` 与 `sober` 的 initial reading 默认应为 `true`；`lite` 可为 `false` 并直接作为 completed reading 写入历史。
 
-首页点击「继续看这张牌的 AI 解读」后沿用原牌和方向，使用 `lite` 单牌。完成后按 completed initial reading 写入历史。悬浮层本地提示不属于 completed reading。
+两处点击「继续 AI 解读」后沿用原牌和方向，使用 `lite` 单牌。首页与 `/new` 空白快抽进入 `/quick-reading`，`/new` 手写提问进入 `/reading`。完成后按 completed initial reading 写入历史。悬浮层本地提示不属于 completed reading。
 
 ### `initial_reading_id`
 
@@ -217,7 +217,7 @@ Final 的安全分类不会信任 initial 时的旧结论：每次 provider 前�
 
 当前前台补充：
 
-- 前台应把单牌解释与 `position` / `position_meaning` 一起展示，避免用户把它误读为脱离牌阵的通用牌义。
+- 逐牌解释应联系 `position` 和 `position_meaning`。Sprint 4 的单牌专用视图保留牌位与解释，省略没有新增信息的固定位置释义。协议中的两个字段均保留。
 - `cards[]` 是离牌面最近的一层证据，不应用更长的综合段把它完全盖掉。
 
 ### `themes`

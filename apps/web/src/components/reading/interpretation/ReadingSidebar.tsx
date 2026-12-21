@@ -7,21 +7,15 @@ import { useActiveReadingSection } from "./useActiveReadingSection";
 interface ReadingSidebarProps {
   spreadName: string;
   navItems: readonly ReadingNavItem[];
-  coreMessage?: string | null;
 }
 
-export function ReadingSidebar({ spreadName, navItems, coreMessage }: ReadingSidebarProps) {
+export function ReadingSidebar({ spreadName, navItems }: ReadingSidebarProps) {
   const activeId = useActiveReadingSection(navItems);
 
   return (
     <div>
       <p className="manuscript-label">READING INDEX</p>
       <p className="mt-3 font-serif text-lg text-ink">使用牌阵：{spreadName}</p>
-      {coreMessage ? (
-        <p className="mt-5 border-l border-terracotta/60 pl-4 font-serif text-[13px] leading-7 text-text-muted">
-          {coreMessage}
-        </p>
-      ) : null}
       <nav
         className="mt-7 border-t border-paper-border pt-4"
         aria-label="解读阅读导航"

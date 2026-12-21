@@ -1,4 +1,5 @@
 import type { AgentProfile, DrawSource } from "@aethertarot/shared-types";
+import { useReading } from "@/context/ReadingContext";
 import { cn } from "@/lib/utils";
 import { RitualStartButton } from "./RitualStartButton";
 import type {
@@ -135,6 +136,7 @@ interface ConfigurationPaneProps extends SpreadCatalogueProps {
   agentProfile: AgentProfile;
   agentProfiles: AgentProfileOption[];
   anonymousDailyReadingLimit: number;
+  userDailyReadingLimit: number;
   drawSource: DrawSource;
   drawSources: DrawSourceOption[];
   isNavigationPending: boolean;
@@ -152,6 +154,7 @@ export function ConfigurationPane({
   agentProfile,
   agentProfiles,
   anonymousDailyReadingLimit,
+  userDailyReadingLimit,
   drawSource,
   drawSources,
   isNavigationPending,
@@ -167,6 +170,8 @@ export function ConfigurationPane({
   startButtonDisabled,
   startButtonLabel,
 }: ConfigurationPaneProps) {
+  const { isGuest } = useReading();
+  const dailyLimit = isGuest ? anonymousDailyReadingLimit : userDailyReadingLimit;
   return (
     <section aria-label="解读设置" className="new-reading-settings">
       <section aria-labelledby="new-reading-spread-title" className="new-reading-setting-section">
@@ -203,24 +208,21 @@ export function ConfigurationPane({
           label={startButtonLabel}
           onComplete={onStart}
         />
-        <div className="new-reading-quick-group">
-          <button
-            type="button"
-            onClick={(event) => {
-              event.currentTarget.focus({ preventScroll: true });
-              onQuickStart(event.currentTarget);
-            }}
-            disabled={quickButtonDisabled || isNavigationPending}
-            className="new-reading-quick-button"
-          >
-            {quickButtonLabel}
-          </button>
-          <p className="new-reading-quick-help">可以先看本地牌义提示</p>
-        </div>
+        <button
+          type="button"
+          onClick={(event) => {
+            event.currentTarget.focus({ preventScroll: true });
+            onQuickStart(event.currentTarget);
+          }}
+          disabled={quickButtonDisabled || isNavigationPending}
+          className="new-reading-quick-button"
+        >
+          {quickButtonLabel}
+        </button>
       </div>
       <p className="new-reading-quota-note">
-        免费内测 · 游客每日可完成 {anonymousDailyReadingLimit} 次完整解读，追问整合不重复计次。{" "}
-        <a href="/privacy" target="_blank" rel="noopener noreferrer" className="underline underline-offset-4">使用与隐私说明</a>
+        {isGuest ? "游客" : "普通账号"}每日最多 {dailyLimit} 次，追问整合不重复计次。{" "}
+        <a href="/privacy" target="_blank" rel="noopener noreferrer" className="whitespace-nowrap underline underline-offset-4">使用与隐私说明</a>
       </p>
     </section>
   );

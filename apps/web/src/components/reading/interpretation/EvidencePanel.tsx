@@ -94,10 +94,6 @@ export function EvidencePanel({
       collapsedHint={collapsedHint}
     >
       <div className="reading-evidence-block">
-        <p className="reading-evidence-meta">
-          {QUESTION_TYPE_LABELS[reading.question_type]} · {spreadName} · 关键牌：{cardSummary}
-          {reading.themes.length > 0 ? ` · 主题：${reading.themes.join(" / ")}` : ""}
-        </p>
         <div className="reading-evidence-grid">
           <div>
             <h3>你的问题</h3>
@@ -127,11 +123,8 @@ export function EvidencePanel({
           <div>
             <h3>解读逻辑</h3>
             <p className="reading-evidence-copy">
-              {spreadExperience?.readingMechanism ?? FALLBACK_MECHANISM_SUMMARY}
+              {spreadExperience?.evidencePath ?? spreadExperience?.readingMechanism ?? FALLBACK_MECHANISM_SUMMARY}
             </p>
-            {spreadExperience?.evidencePath ? (
-              <p className="reading-evidence-subcopy">{spreadExperience.evidencePath}</p>
-            ) : null}
           </div>
         </div>
         {reading.grounding ? (
@@ -143,8 +136,8 @@ export function EvidencePanel({
               牌义来源
               <span className="ml-2 text-xs font-normal text-text-muted">
                 {reading.grounding.status === "degraded"
-                  ? "部分使用运行时牌面资料"
-                  : `${reading.grounding.sources.length} 条已校验来源`}
+                  ? "部分牌义来自牌组资料"
+                  : `${reading.grounding.sources.length} 条来源`}
               </span>
             </summary>
             <div className="mt-4 space-y-4">
@@ -165,18 +158,12 @@ export function EvidencePanel({
                         {source.title}
                         {source.source_ids.length > 0
                           ? ` · ${source.source_ids.join(" / ")}`
-                          : " · 权威运行时牌面资料"}
+                          : " · 牌组资料"}
                       </p>
                     ))}
                   </div>
                 );
               })}
-              <div className="border-l border-paper-border pl-3">
-                <p className="text-sm font-medium text-ink">综合解读</p>
-                <p className="mt-1 text-xs leading-relaxed text-text-muted">
-                  综合只使用上方已校验的逐牌来源；未验证引用不会展示。
-                </p>
-              </div>
             </div>
           </details>
         ) : null}

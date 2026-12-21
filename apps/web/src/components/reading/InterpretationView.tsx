@@ -6,6 +6,7 @@ import type { FollowupAnswer, ReadingCardResult } from "@aethertarot/shared-type
 import { useReading } from "@/context/ReadingContext";
 import { cn } from "@/lib/utils";
 import { getSpreadExperience } from "@/lib/spreadExperience";
+import { isQuickReadingState } from "@/lib/quickReadingFlow";
 import { ReadingLayout } from "./interpretation/ReadingLayout";
 import { ReadingHero } from "./interpretation/ReadingHero";
 import { MobileReadingNav } from "./interpretation/MobileReadingNav";
@@ -33,13 +34,11 @@ import { ReadingShareDialog } from "@/components/share/ReadingShareDialog";
 import { SharePrompt } from "./interpretation/SharePrompt";
 import { useUnsavedWarning } from "@/lib/use-unsaved-warning";
 import { LOADING_STAGES } from "./interpretation/constants";
-import { QUESTION_TYPE_LABELS } from "./interpretation/constants";
 import { READING_NAV_ITEMS } from "./interpretation/constants";
 import { getReadingChapterLabels } from "./interpretation/constants";
 import {
-  getLeadSentence,
   getPreferredScrollBehavior,
-  uniqueStrings,
+  splitReadingSynthesis,
 } from "./interpretation/utils";
 
 interface TrustPathCard extends ReadingCardResult {
@@ -50,6 +49,8 @@ export default function InterpretationView() {
   const router = useRouter();
   const {
     question,
+    questionOrigin,
+    agentProfile,
     selectedSpread,
     drawSource,
     drawnCards,
@@ -174,42 +175,10 @@ export default function InterpretationView() {
     });
   }, [drawnCards, reading]);
 
-  const coreQuickRead = useMemo(() => {
-    if (!reading) {
-      return null;
-    }
-
-    const keywordCandidates = uniqueStrings([
-      ...reading.themes,
-      ...trustPathCards.flatMap((card) => card.keywords),
-      QUESTION_TYPE_LABELS[reading.question_type],
-      selectedSpread?.name ?? "",
-    ]);
-    const keywords = keywordCandidates.slice(0, 3);
-
-    for (const fallback of ["留意边界", "观察现实", "保留弹性"]) {
-      if (keywords.length >= 3) {
-        break;
-      }
-
-      if (!keywords.includes(fallback)) {
-        keywords.push(fallback);
-      }
-    }
-
-    return {
-      core:
-        getLeadSentence(reading.synthesis, keywords)
-        || `这次解读的核心落在${keywords.join("、")}。`,
-      keywords,
-      action:
-        reading.reflective_guidance[0]
-        ?? "先把这次解读转成一个现实中可以观察的小信号。",
-      boundary:
-        reading.confidence_note
-        ?? "不要把综合推断当成唯一答案；它只是把牌面和你的问题暂时连接起来。",
-    };
-  }, [reading, selectedSpread?.name, trustPathCards]);
+  const { lead, body } = useMemo(
+    () => splitReadingSynthesis(reading?.synthesis ?? ""),
+    [reading?.synthesis],
+  );
 
   const handleResetReading = () => {
     resetReading();
@@ -374,6 +343,8 @@ export default function InterpretationView() {
     }
 
     switch (item.id) {
+      case "reading-quick":
+        return Boolean(lead);
       case "reading-guidance":
         return reading.reflective_guidance.length > 0;
       case "reading-followup":
@@ -396,13 +367,13 @@ export default function InterpretationView() {
         <ReadingSidebar
           spreadName={selectedSpread.name}
           navItems={navItems}
-          coreMessage={isContentBlocked ? null : coreQuickRead?.core ?? null}
         />
       }
     >
       <ReadingHero
         phase={reading?.reading_phase ?? null}
         question={question}
+        questionOrigin={questionOrigin}
         questionType={reading?.question_type ?? null}
         spreadName={selectedSpread.name}
         isOffline={drawSource === "offline_manual"}
@@ -416,7 +387,12 @@ export default function InterpretationView() {
           referralLinks={safetyIntercept.referral_links}
         />
       ) : failure?.phase === "initial" ? (
-        <ErrorState failure={failure} onRetry={() => void interpretReading()} />
+        <ErrorState
+          failure={failure}
+          drawn={drawSource === "digital_random" && isQuickReadingState({ agentProfile, selectedSpread, drawnCards })
+            ? drawnCards[0] : undefined}
+          onRetry={() => void interpretReading()}
+        />
       ) : reading ? (
         reading.sober_check && !isSoberCheckPassed ? (
           <SoberCheckGate
@@ -464,7 +440,7 @@ export default function InterpretationView() {
               spreadNote={
                 spreadExperience?.revealFocus
                 ?? spreadExperience?.readingMechanism
-                ?? "牌阵按权威位置组织本轮牌面。"
+                ?? "可以从最吸引你的那张牌开始看。"
               }
               drawnCards={drawnCards}
               positionNames={selectedSpread.positions.map(
@@ -473,10 +449,10 @@ export default function InterpretationView() {
               chapterLabel={chapterLabels["reading-spread"]}
             />
 
-            {coreQuickRead ? (
+            {lead ? (
               <CoreMessage
                 completedReadingId={isCompletedReading ? activeReadingId : null}
-                quickRead={coreQuickRead}
+                lead={lead}
                 chapterLabel={chapterLabels["reading-quick"]}
               />
             ) : null}
@@ -489,12 +465,12 @@ export default function InterpretationView() {
 
             <SynthesisSection
               completedReadingId={isCompletedReading ? activeReadingId : null}
-              synthesis={reading.synthesis}
+              synthesis={body}
               chapterLabel={chapterLabels["reading-synthesis"]}
             />
 
             <EvidencePanel
-              question={question}
+              question={questionOrigin === "system" ? "这次从一张牌开始，没有填写具体问题。" : question}
               reading={reading}
               spreadName={selectedSpread.name}
               drawSourceLabel={drawSource === "offline_manual" ? "线下录入" : "线上随机洗牌"}
@@ -550,17 +526,10 @@ export default function InterpretationView() {
                   chapterLabel={chapterLabels["reading-feedback"]}
                 />
                 <SharePrompt onShare={openShareDialog} />
-                <BoundaryNote
-                  safetyNote={reading.safety_note}
-                  confidenceNote={reading.confidence_note}
-                />
               </div>
-            ) : (
-              <BoundaryNote
-                safetyNote={reading.safety_note}
-                confidenceNote={reading.confidence_note}
-              />
-            )}
+            ) : null}
+
+            <BoundaryNote safetyNote={reading.safety_note} />
 
             {currentHistoryEntry ? (
               <NotesSection
@@ -572,15 +541,13 @@ export default function InterpretationView() {
               />
             ) : null}
 
-            <ReadingFooter
-              onReset={handleResetReading}
-              onShare={isCompletedReading ? openShareDialog : undefined}
-            />
+            <ReadingFooter onReset={handleResetReading} />
 
             {isCompletedReading && reading ? (
               <ReadingShareDialog
                 key={reading.reading_id + "-" + shareDialogKey}
                 reading={reading}
+                questionOrigin={questionOrigin}
                 drawnCards={drawnCards}
                 open={showShareDialog}
                 returnFocusRef={shareTriggerRef}

@@ -71,6 +71,7 @@ replay 与账号作用域的 thread 短期记忆，但仍未引入 LangGraph ses
 当前实现补充：
 
 - 游客 history replay 只写版本化 guest key，并明确属于当前浏览器；旧 `aether_tarot_history_v2/v3` 保留供未来显式确认导入，不再自动读取、删除或迁移
+- 问题展示来源 `questionOrigin` 只随按身份隔离的活动草稿与完成记录保存。手写为 `user`，无输入的「当下之镜」快抽为 `system`，原问题仍由解读正文持有。回放时仅在标记、默认问题、线上单牌和快速模式一致时展示「当下之镜」。来源缺失或不一致时保留原文，不据问题内容推断作者。更换问题时重设来源，记录删除或草稿到期时一同清除。来源不进入模型请求、增长事件、会话摘要或跨轮记忆。
 - 内测账号级 history replay 只保存 completed reading 的可回放 payload、抽牌 metadata 与用户笔记；它使用账号身份做存储边界，但仍只是 history replay，不是长期记忆
 - `/api/readings` 读取账号级 history 时必须使用安全 limit，默认只返回最近 50 条，避免无限列表；重复 `user_id + reading_id` 保存或迁移必须幂等覆盖，不产生多条记录
 - `/new` 的重复主题提醒只读取本地 completed history 中最近若干条记录的 `question_type`、原问题与 themes，用于前台非阻断提醒；它不把 history 注入 `POST /api/reading`，不触发 `session_capsule` merge，也不等同于长期记忆读取

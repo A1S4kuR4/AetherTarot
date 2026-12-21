@@ -4,6 +4,7 @@ import type { ReadingHistoryEntry } from "@aethertarot/shared-types";
 import { z } from "zod";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { Json } from "@/lib/supabase/database.types";
+import { historyQuestionOrigin } from "@/lib/question-origin";
 import {
   drawSourceSchema,
   readingRequestCardInputSchema,
@@ -19,6 +20,7 @@ const storedReadingHistoryEntrySchema: z.ZodType<ReadingHistoryEntry> = z
     id: z.string().trim().min(1),
     createdAt: z.string().trim().min(1),
     spreadId: z.string().trim().min(1),
+    questionOrigin: z.enum(["user", "system"]).optional().catch(undefined),
     drawSource: drawSourceSchema.optional(),
     drawnCards: z.array(readingRequestCardInputSchema).min(1),
     reading: restoredStructuredReadingSchema,
@@ -44,7 +46,10 @@ const storedReadingHistoryEntrySchema: z.ZodType<ReadingHistoryEntry> = z
 
 export function parseStoredReadingHistoryEntry(value: unknown) {
   const result = storedReadingHistoryEntrySchema.safeParse(value);
-  return result.success ? result.data : null;
+  if (!result.success) return null;
+  const entry = result.data;
+  if (!historyQuestionOrigin(entry)) delete entry.questionOrigin;
+  return entry;
 }
 
 export type ListStoredReadingsOptions = {
@@ -63,6 +68,10 @@ export function normalizeStoredReadingsLimit(limit: unknown) {
 }
 
 function buildStoredReadingRow(userId: string, entry: ReadingHistoryEntry) {
+  // This is history-only JSON metadata. The reading parser strips it on replay.
+  const storedReading = entry.questionOrigin
+    ? { ...entry.reading, _question_origin: entry.questionOrigin }
+    : entry.reading;
   return {
     user_id: userId,
     reading_id: entry.id,
@@ -70,7 +79,7 @@ function buildStoredReadingRow(userId: string, entry: ReadingHistoryEntry) {
     spread_id: entry.spreadId,
     draw_source: entry.drawSource ?? null,
     drawn_cards: entry.drawnCards as unknown as Json,
-    reading: entry.reading as unknown as Json,
+    reading: storedReading as unknown as Json,
     user_notes: entry.user_notes ?? null,
     thread_id: entry.threadId ?? null,
   };
@@ -161,6 +170,9 @@ export async function listStoredReadings(
       drawSource: row.draw_source ?? undefined,
       drawnCards: row.drawn_cards,
       reading: row.reading,
+      questionOrigin: row.reading && typeof row.reading === "object" && !Array.isArray(row.reading)
+        ? row.reading._question_origin
+        : undefined,
       threadId: row.thread_id ?? undefined,
       user_notes: row.user_notes ?? undefined,
     });

@@ -110,11 +110,16 @@ function createMockReadingWithCount(
   cardCount: number,
   overrides: Partial<StructuredReading> = {},
 ): StructuredReading {
-  const reading = createMockReading({ cards: undefined, ...overrides });
+  const reading = createMockReading({
+    question: "准备开始下一个学习计划时，怎样给自己保留休息的空间？".repeat(3),
+    synthesis: "把手边的事情逐一写下来，看看哪些可以留给明天，哪些需要今天就和朋友沟通。".repeat(9),
+    cards: undefined,
+    ...overrides,
+  });
   reading.cards = CARD_TEMPLATES.slice(0, cardCount).map(
     (template, index) => ({
       card_id: template.card_id,
-      name: template.name,
+      name: index === 0 ? "星币侍从" : template.name,
       english_name: template.english_name,
       orientation:
         index % 2 === 0 ? ("upright" as const) : ("reversed" as const),
@@ -185,6 +190,8 @@ async function assertShareCardLayout(
 
     if (mode === "summary") {
       const summary = card.locator('[data-testid="reading-share-summary"]');
+      await expect(summary.getByText("置信说明")).toHaveCount(0);
+      await expect(card.getByText(/张测试牌阵/)).toHaveCount(1);
       const summaryBox = await summary.boundingBox();
       expect(summaryBox).not.toBeNull();
       if (summaryBox) {
@@ -229,7 +236,7 @@ async function startQuickReading(page: Page, reading: StructuredReading) {
   const revealButton = page.getByRole("button", { name: "翻开牌面", exact: true });
   await expect(revealButton).toBeEnabled({ timeout: 3000 });
   await revealButton.click();
-  await page.getByRole("button", { name: "继续看这张牌的 AI 解读" }).click();
+  await page.getByRole("button", { name: "继续 AI 解读" }).click();
   await expect(page).toHaveURL(/\/reading$/, { timeout: 10000 });
 }
 
@@ -261,7 +268,9 @@ test.describe("share card feature", () => {
     const reading = createMockReading();
     await startQuickReading(page, reading);
 
-    await expect(page.getByRole("button", { name: "分享", exact: true })).toBeVisible({
+    await expect(page.getByRole("button", { name: /分享/ })).toHaveCount(1);
+    await expect(page.getByRole("region", { name: "解读操作" }).getByRole("button", { name: /分享/ })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "分享这次解读", exact: true })).toBeVisible({
       timeout: 10000,
     });
   });
@@ -291,7 +300,7 @@ test.describe("share card feature", () => {
     });
     await startQuickReading(page, reading);
 
-    await expect(page.getByRole("button", { name: "分享", exact: true })).toBeHidden({
+    await expect(page.getByRole("button", { name: "分享这次解读", exact: true })).toBeHidden({
       timeout: 10000,
     });
   });
@@ -308,10 +317,10 @@ test.describe("share card feature", () => {
       .fill("我需要先确认自己的真实底线。");
     await page.getByRole("button", { name: "确认并解开牌面" }).click();
 
-    await expect(page.getByRole("button", { name: "分享", exact: true })).toBeVisible({
+    await expect(page.getByRole("button", { name: "分享这次解读", exact: true })).toBeVisible({
       timeout: 10000,
     });
-    await page.getByRole("button", { name: "分享", exact: true }).click();
+    await page.getByRole("button", { name: "分享这次解读", exact: true }).click();
 
     const dialog = page.getByRole("dialog", { name: "分享这张解读" });
     await expect(dialog).toBeVisible();
@@ -321,7 +330,7 @@ test.describe("share card feature", () => {
     ).toBeDisabled();
 
     await expect(
-      dialog.getByText("本次解读包含现实决策提醒，暂不支持分享完整解读。"),
+      dialog.getByText("本次解读包含现实决策提醒，暂不支持分享摘要卡。"),
     ).toBeVisible();
   });
 
@@ -329,7 +338,7 @@ test.describe("share card feature", () => {
     const reading = createMockReading();
     await startQuickReading(page, reading);
 
-    await page.getByRole("button", { name: "分享", exact: true }).click();
+    await page.getByRole("button", { name: "分享这次解读", exact: true }).click();
 
     const dialog = page.getByRole("dialog", { name: "分享这张解读" });
     await expect(dialog).toBeVisible();
@@ -372,7 +381,7 @@ test.describe("share card feature", () => {
     });
     const reading = createMockReading({ synthesis: "这一句可以回头再看。".repeat(100) });
     await startQuickReading(page, reading);
-    await page.getByRole("button", { name: "分享", exact: true }).click();
+    await page.getByRole("button", { name: "分享这次解读", exact: true }).click();
     const dialog = page.getByRole("dialog", { name: "分享这张解读" });
     await dialog.getByRole("button", { name: "解读摘要卡" }).click();
     await dialog.getByRole("checkbox", { name: /我明白图片将包含/ }).check();
@@ -406,7 +415,7 @@ test.describe("share card feature", () => {
     const reading = createMockReading();
     await startQuickReading(page, reading);
 
-    await page.getByRole("button", { name: "分享", exact: true }).click();
+    await page.getByRole("button", { name: "分享这次解读", exact: true }).click();
 
     const dialog = page.getByRole("dialog", { name: "分享这张解读" });
     await expect(dialog).toBeVisible();
@@ -447,7 +456,7 @@ test.describe("share card feature", () => {
     const reading = createMockReading();
     await startQuickReading(page, reading);
 
-    await page.getByRole("button", { name: "分享", exact: true }).click();
+    await page.getByRole("button", { name: "分享这次解读", exact: true }).click();
 
     const dialog = page.getByRole("dialog", { name: "分享这张解读" });
     await dialog.getByRole("button", { name: "解读摘要卡" }).click();
@@ -465,7 +474,7 @@ test.describe("share card feature", () => {
     const reading = createMockReading();
     await startQuickReading(page, reading);
 
-    await page.getByRole("button", { name: "分享", exact: true }).click();
+    await page.getByRole("button", { name: "分享这次解读", exact: true }).click();
     const dialog = page.getByRole("dialog", { name: "分享这张解读" });
     await expect(dialog).toBeVisible();
 
@@ -491,7 +500,7 @@ test.describe("share card feature", () => {
     const reading = createMockReading();
     await startQuickReading(page, reading);
 
-    const shareButton = page.getByRole("button", { name: "分享", exact: true });
+    const shareButton = page.getByRole("button", { name: "分享这次解读", exact: true });
     await shareButton.click();
 
     const dialog = page.getByRole("dialog", { name: "分享这张解读" });
@@ -513,7 +522,7 @@ test.describe("share card feature", () => {
       });
 
       await startQuickReading(page, reading);
-      await page.getByRole("button", { name: "分享", exact: true }).click();
+      await page.getByRole("button", { name: "分享这次解读", exact: true }).click();
 
       const dialog = page.getByRole("dialog", { name: "分享这张解读" });
       await dialog.getByRole("button", { name: "生成图片" }).click();
@@ -534,7 +543,7 @@ test.describe("share card feature", () => {
       });
 
       await startQuickReading(page, reading);
-      await page.getByRole("button", { name: "分享", exact: true }).click();
+      await page.getByRole("button", { name: "分享这次解读", exact: true }).click();
 
       const dialog = page.getByRole("dialog", { name: "分享这张解读" });
       await dialog.getByRole("button", { name: "解读摘要卡" }).click();
@@ -562,7 +571,7 @@ test.describe("share card feature", () => {
       });
 
       await startQuickReading(page, reading);
-      await page.getByRole("button", { name: "分享", exact: true }).click();
+      await page.getByRole("button", { name: "分享这次解读", exact: true }).click();
 
       const dialog = page.getByRole("dialog", { name: "分享这张解读" });
       await dialog.getByRole("button", { name: "解读摘要卡" }).click();
@@ -593,7 +602,7 @@ test.describe("share card feature", () => {
     });
     await startQuickReading(page, reading);
 
-    await page.getByRole("button", { name: "分享", exact: true }).click();
+    await page.getByRole("button", { name: "分享这次解读", exact: true }).click();
 
     const dialog = page.getByRole("dialog", { name: "分享这张解读" });
     const summaryButton = dialog.getByRole("button", { name: /解读摘要卡/ });
@@ -617,7 +626,7 @@ test.describe("share card feature", () => {
     });
     await startQuickReading(page, reading);
 
-    await page.getByRole("button", { name: "分享", exact: true }).click();
+    await page.getByRole("button", { name: "分享这次解读", exact: true }).click();
 
     const dialog = page.getByRole("dialog", { name: "分享这张解读" });
     await dialog.getByRole("button", { name: "解读摘要卡" }).click();

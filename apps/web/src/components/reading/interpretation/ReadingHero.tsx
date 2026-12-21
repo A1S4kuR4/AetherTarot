@@ -10,7 +10,7 @@ interface ReadingHeroProps {
   questionType: QuestionType | null;
   spreadName: string;
   isOffline: boolean;
-  hideQuestion?: boolean;
+  questionOrigin?: "system" | "user";
 }
 
 export function ReadingHero({
@@ -19,7 +19,7 @@ export function ReadingHero({
   questionType,
   spreadName,
   isOffline,
-  hideQuestion = false,
+  questionOrigin,
 }: ReadingHeroProps) {
   const phaseLabel = phase === "final" ? "解读结果" : phase === "initial" ? "初步解读" : "解读进度";
   const metaParts = [
@@ -38,7 +38,7 @@ export function ReadingHero({
         {metaParts.join(" · ")}
       </p>
       <h1 className="mt-5 max-w-[46rem] text-balance font-serif text-[28px] leading-[1.4] tracking-[-0.02em] text-ink md:text-[38px] md:leading-[1.3]">
-        {hideQuestion ? (phase ? `${spreadName} · ${phaseLabel}` : "当下之镜") : `"${question}"`}
+        {questionOrigin === "system" ? "当下之镜" : questionOrigin === "user" ? `"${question}"` : question}
       </h1>
       {phase && <p className="mt-4 text-sm text-text-muted">{AI_NOTICE}</p>}
     </header>

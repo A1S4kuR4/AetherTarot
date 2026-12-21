@@ -1,6 +1,20 @@
 import { describe, expect, it } from "vitest";
 import type { DrawnCard, Spread, TarotCard } from "@aethertarot/shared-types";
-import { isQuickReadingState } from "@/lib/quickReadingFlow";
+import { getQuickReadingTarget, isQuickReadingState, QUICK_DRAW_QUESTION } from "@/lib/quickReadingFlow";
+
+describe("getQuickReadingTarget", () => {
+  it("uses the same generic question and dedicated view for both blank entries", () => {
+    const target = { question: QUICK_DRAW_QUESTION, source: "system", path: "/quick-reading" };
+    expect(getQuickReadingTarget()).toEqual(target);
+    expect(getQuickReadingTarget(" \n　 ")).toEqual(target);
+  });
+
+  it("preserves the user's own question even when it matches the default", () => {
+    for (const question of ["周末怎样安排时间？", QUICK_DRAW_QUESTION]) {
+      expect(getQuickReadingTarget(` ${question} `)).toEqual({ question, source: "user", path: "/reading" });
+    }
+  });
+});
 
 const singleSpread: Spread = {
   id: "single",

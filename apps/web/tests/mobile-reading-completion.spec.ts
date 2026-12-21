@@ -69,9 +69,12 @@ for (const [width, height, compactHeight] of [[320, 568, 310], [390, 844, 432], 
     await feedback.getByRole("button", { name: "有帮助" }).tap();
     await feedback.getByRole("button", { name: "提交反馈" }).tap();
     await expect(feedback.getByText("反馈已记录，谢谢。")).toBeVisible();
-    await checkHitTarget(page.locator("#reading-boundary").getByText(/.+/).last());
+    await expect(page.locator("#reading-boundary")).toHaveCount(0);
     const footer = page.getByRole("region", { name: "解读操作" });
-    const share = footer.getByRole("button", { name: "分享" });
+    await expect(footer.getByRole("button", { name: /分享/ })).toHaveCount(0);
+    const share = page.getByRole("button", { name: "分享这次解读", exact: true });
+    await expect(share).toHaveCount(1);
+    await checkHitTarget(share);
     await share.tap();
     const modal = page.getByRole("dialog", { name: "分享这张解读" });
     const close = modal.getByRole("button", { name: "取消" });

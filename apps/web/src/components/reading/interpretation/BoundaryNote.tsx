@@ -4,11 +4,10 @@ import LegacyIcon from "@/components/ui/LegacyIcon";
 
 interface BoundaryNoteProps {
   safetyNote?: string | null;
-  confidenceNote?: string | null;
 }
 
-export function BoundaryNote({ safetyNote, confidenceNote }: BoundaryNoteProps) {
-  const content = safetyNote ?? confidenceNote;
+export function BoundaryNote({ safetyNote }: BoundaryNoteProps) {
+  const content = safetyNote?.trim();
 
   if (!content) {
     return null;
@@ -21,7 +20,7 @@ export function BoundaryNote({ safetyNote, confidenceNote }: BoundaryNoteProps) 
     >
       <div className="flex items-center gap-2.5">
         <LegacyIcon name="info" className="text-[18px] text-safety-ink" />
-        <h3 className="font-serif text-lg font-semibold text-safety-ink">温柔的提醒</h3>
+        <h2 className="font-serif text-lg font-semibold text-safety-ink">安全提醒</h2>
       </div>
       <p className="mt-3 text-[15px] leading-[1.85] text-text-body">
         {content}

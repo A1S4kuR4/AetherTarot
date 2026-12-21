@@ -22,11 +22,11 @@ export interface ShareCardModel {
   synthesis: string;
   guidance: string[];
   safetyNote: string | null;
-  confidenceNote: string | null;
 }
 
 interface BuildShareCardModelOptions {
   reading: StructuredReading;
+  questionOrigin?: "system" | "user";
   drawnCards: DrawnCard[];
   mode: ShareMode;
   exportedAt?: string;
@@ -34,6 +34,7 @@ interface BuildShareCardModelOptions {
 
 export function buildShareCardModel({
   reading,
+  questionOrigin,
   drawnCards,
   mode,
   exportedAt,
@@ -59,13 +60,12 @@ export function buildShareCardModel({
   return {
     mode,
     exportedAt: exportedAt ?? new Date().toISOString(),
-    question: reading.question,
+    question: questionOrigin === "system" ? "" : reading.question,
     spreadName: reading.spread.name,
     cards,
     themes: reading.themes,
     synthesis: reading.synthesis,
     guidance: reading.reflective_guidance,
     safetyNote: reading.safety_note,
-    confidenceNote: reading.confidence_note,
   };
 }

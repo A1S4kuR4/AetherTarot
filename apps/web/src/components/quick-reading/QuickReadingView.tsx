@@ -16,21 +16,19 @@ import { ExpiredDraft, ErrorState } from "@/components/reading/interpretation/Er
 import { SafetyIntercept } from "@/components/reading/interpretation/SafetyIntercept";
 import { SoberCheckGate } from "@/components/reading/interpretation/SoberCheckGate";
 import { isQuickReadingState } from "@/lib/quickReadingFlow";
-import {
-  LOADING_STAGES,
-  QUESTION_TYPE_LABELS,
-} from "@/components/reading/interpretation/constants";
+import { LOADING_STAGES } from "@/components/reading/interpretation/constants";
 import { SingleCardAnalysisSection } from "./SingleCardAnalysisSection";
 import { ReadingShareDialog } from "@/components/share/ReadingShareDialog";
 import { ReadingFeedback } from "@/components/reading/interpretation/ReadingFeedback";
 import { SharePrompt } from "@/components/reading/interpretation/SharePrompt";
 
-import { getLeadSentence, uniqueStrings } from "@/components/reading/interpretation/utils";
+import { splitReadingSynthesis } from "@/components/reading/interpretation/utils";
 
 export default function QuickReadingView() {
   const router = useRouter();
   const {
     question,
+    questionOrigin,
     selectedSpread,
     agentProfile,
     drawSource,
@@ -65,64 +63,10 @@ export default function QuickReadingView() {
   const isSoberInputValid = soberInput.trim().length >= 5;
   const isCompletedReading = Boolean(reading && !reading.requires_followup);
 
-  const trustPathCard = useMemo(() => {
-    if (!reading || drawnCards.length === 0) {
-      return null;
-    }
-
-    const cardResult = reading.cards[0];
-    const drawnCard = drawnCards[0];
-
-    if (!cardResult || !drawnCard) {
-      return null;
-    }
-
-    const keywords = (
-      drawnCard.isReversed
-        ? drawnCard.card.reversedKeywords
-        : drawnCard.card.uprightKeywords
-    ).slice(0, 3);
-
-    return {
-      ...cardResult,
-      keywords,
-    };
-  }, [drawnCards, reading]);
-
-  const coreQuickRead = useMemo(() => {
-    if (!reading || !trustPathCard) {
-      return null;
-    }
-
-    const keywordCandidates = uniqueStrings([
-      ...reading.themes,
-      ...trustPathCard.keywords,
-      QUESTION_TYPE_LABELS[reading.question_type],
-      selectedSpread?.name ?? "",
-    ]);
-    const keywords = keywordCandidates.slice(0, 3);
-
-    for (const fallback of ["留意边界", "观察现实", "保留弹性"]) {
-      if (keywords.length >= 3) {
-        break;
-      }
-
-      if (!keywords.includes(fallback)) {
-        keywords.push(fallback);
-      }
-    }
-
-    return {
-      core: getLeadSentence(reading.synthesis, keywords),
-      keywords,
-      action:
-        reading.reflective_guidance[0]
-        ?? "先把这次解读转成一个现实中可以观察的小信号。",
-      boundary:
-        reading.confidence_note
-        ?? "不要把综合推断当成唯一答案；它只是把牌面和你的问题暂时连接起来。",
-    };
-  }, [reading, selectedSpread?.name, trustPathCard]);
+  const { lead, body } = useMemo(
+    () => splitReadingSynthesis(reading?.synthesis ?? ""),
+    [reading?.synthesis],
+  );
 
   const handleResetReading = () => {
     resetReading();
@@ -219,7 +163,7 @@ export default function QuickReadingView() {
           questionType={reading?.question_type ?? null}
           spreadName={selectedSpread.name}
           isOffline={drawSource === "offline_manual"}
-          hideQuestion
+          questionOrigin={questionOrigin}
         />
 
         {isLoading ? (
@@ -264,8 +208,8 @@ export default function QuickReadingView() {
                   "opacity-90 grayscale-[20%]",
               )}
             >
-              {coreQuickRead ? (
-                <CoreMessage completedReadingId={isCompletedReading ? activeReadingId : null} quickRead={coreQuickRead} />
+              {lead ? (
+                <CoreMessage completedReadingId={isCompletedReading ? activeReadingId : null} lead={lead} />
               ) : null}
 
               {readingCard && drawnCard ? (
@@ -277,7 +221,7 @@ export default function QuickReadingView() {
 
               <SynthesisSection
                 completedReadingId={isCompletedReading ? activeReadingId : null}
-                synthesis={reading.synthesis}
+                synthesis={body}
                 title="此处的故事"
               />
 
@@ -290,20 +234,15 @@ export default function QuickReadingView() {
                 </>
               ) : null}
 
-              <BoundaryNote
-                safetyNote={reading.safety_note}
-                confidenceNote={reading.confidence_note}
-              />
+              <BoundaryNote safetyNote={reading.safety_note} />
 
-              <ReadingFooter
-                onReset={handleResetReading}
-                onShare={isCompletedReading ? openShareDialog : undefined}
-              />
+              <ReadingFooter onReset={handleResetReading} />
 
               {isCompletedReading && reading ? (
                 <ReadingShareDialog
                   key={reading.reading_id + "-" + shareDialogKey}
                   reading={reading}
+                  questionOrigin={questionOrigin}
                   drawnCards={drawnCards}
                   open={showShareDialog}
                   returnFocusRef={shareTriggerRef}

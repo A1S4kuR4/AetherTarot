@@ -10,7 +10,7 @@ async function startQuickReading(page: Page, question: string) {
   await page.getByTestId("new-reading-actions").getByRole("button", { name: "当下之镜 →" }).click();
   const dialog = page.getByRole("dialog", { name: "当下之镜" });
   await dialog.getByRole("button", { name: "翻开牌面", exact: true }).click();
-  await dialog.getByRole("button", { name: "继续看这张牌的 AI 解读" }).click();
+  await dialog.getByRole("button", { name: "继续 AI 解读" }).click();
   await expect(page).toHaveURL(/\/reading$/);
 }
 
@@ -82,7 +82,7 @@ test("browser forward after changing the question and spread never reuses the pr
   const original = "今天可以怎么规划阅读时间？";
   const edited = "我想怎样准备下一次读书会？";
   await startQuickReading(page, original);
-  await expect(page.locator("#reading-quick")).toBeVisible();
+  await expect(page.locator(".reading-synthesis-body p").first()).toBeVisible();
   await expect.poll(() => historyIds(page)).toHaveLength(1);
   await page.goBack(domReady);
   await expect(questionInput(page)).toHaveValue(original);
@@ -92,7 +92,7 @@ test("browser forward after changing the question and spread never reuses the pr
   await expect(spread).toHaveAttribute("aria-pressed", "true");
   await page.goForward(domReady);
   await expect(page).toHaveURL(/\/ritual$/);
-  await expect(page.locator("#reading-quick")).toHaveCount(0);
+  await expect(page.locator("#reading-quick, #reading-synthesis")).toHaveCount(0);
   await page.goBack(domReady);
   await expect(questionInput(page)).toHaveValue(edited);
   await expect(spread).toHaveAttribute("aria-pressed", "true");
@@ -113,6 +113,7 @@ test("disconnect, refresh and a double-click retry keep one request identity and
   await startQuickReading(page, question);
   const failure = page.getByTestId("reading-failure");
   await expect(failure).toContainText("网络连接中断");
+  await expect(failure.getByRole("region", { name: "本地牌义提示" })).toBeVisible();
   expect(await historyIds(page)).toEqual([]);
   await page.reload(domReady);
   await expect(failure).toContainText("网络连接中断");

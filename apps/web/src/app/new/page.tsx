@@ -4,11 +4,14 @@ import { getBetaOpsConfig } from "@/server/beta/config";
 export const dynamic = "force-dynamic";
 
 export default function NewReadingPage() {
-  const { anonymousDailyLimit } = getBetaOpsConfig();
+  const { anonymousDailyLimit, userDailyLimit } = getBetaOpsConfig();
 
   return (
     <div className="new-reading-page">
-      <RitualInitializer anonymousDailyReadingLimit={anonymousDailyLimit} />
+      <RitualInitializer
+        anonymousDailyReadingLimit={anonymousDailyLimit}
+        userDailyReadingLimit={userDailyLimit}
+      />
     </div>
   );
 }

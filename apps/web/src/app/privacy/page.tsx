@@ -27,7 +27,7 @@ export default function PrivacyPage() {
             使用与隐私说明
           </h1>
           <p className="mt-4 max-w-[68ch] text-sm leading-7 text-text-muted">
-            2026 年 12 月 20 日更新。本说明适用于 {BRAND_NAME} 免费内测网站。
+            2026 年 12 月 21 日更新。本说明适用于 {BRAND_NAME} 免费内测网站。
             请在登录、提交问题或反馈前阅读。如果你不同意这些处理方式，请不要提交相关内容。
           </p>
           {operator && <p className="mt-2 text-sm text-text-muted">运营主体　{operator}</p>}
@@ -100,7 +100,7 @@ export default function PrivacyPage() {
             <h2 id="sharing">保存和分享图片</h2>
             <p>
               分享图在当前浏览器生成。默认牌阵卡展示牌面、位置和主题，主题也可能透露你的处境。
-              选择解读摘要卡并确认后，图片还会包含问题和解读摘要。请在发送前核对预览。
+              解读摘要卡还会展示解读摘要和你填写的问题。未提问的快抽会省略系统代填的问题。请在发送前核对预览，尤其是旧记录中的问题原文。
               图片带有 AI 生成提示，文件内另含服务名称和随机生成的导出编号。该编号不使用账号或解读标识。
             </p>
             <p>

@@ -36,6 +36,7 @@ import {
 } from "@/lib/reading-recovery";
 import { clearGrowthReadingFlow, trackGrowthReadingCompleted, trackGrowthReadingFailure } from "@/lib/growth-attribution";
 import { isQuickReadingState } from "@/lib/quickReadingFlow";
+import { historyQuestionLabel, historyQuestionOrigin, type QuestionOrigin } from "@/lib/question-origin";
 import {
   enqueueAccountReading,
   readAccountReadingOutbox,
@@ -85,6 +86,7 @@ export type ContinuitySource = {
 
 type ReadingContextValue = {
   question: string;
+  questionOrigin: QuestionOrigin;
   selectedSpread: Spread | null;
   agentProfile: AgentProfile;
   drawSource: DrawSource;
@@ -106,7 +108,7 @@ type ReadingContextValue = {
   retryHistoryLoad: () => Promise<void>;
   historySyncError: string | null;
   retryHistorySync: () => Promise<boolean>;
-  setQuestion: (question: string) => void;
+  setQuestion: (question: string, origin?: QuestionOrigin) => void;
   setSelectedSpread: (spread: Spread | null) => void;
   setAgentProfile: (profile: AgentProfile) => void;
   setDrawSource: (source: DrawSource) => void;
@@ -191,7 +193,7 @@ function buildContinuitySource(
     readingId: reading.reading_id,
     threadId: entry.threadId ?? crypto.randomUUID(),
     capsule: reading.session_capsule,
-    question: reading.question,
+    question: historyQuestionLabel(entry),
     spreadName: reading.spread.name,
     themes: reading.themes,
   };
@@ -256,6 +258,7 @@ function IdentityScopedReadingProvider({
   identityKey: string;
 }) {
   const [question, setQuestionState] = useState("");
+  const [questionOrigin, setQuestionOrigin] = useState<QuestionOrigin>();
   const [selectedSpread, setSelectedSpreadState] = useState<Spread | null>(DEFAULT_SPREAD);
   const [agentProfile, setAgentProfileState] = useState<AgentProfile>(DEFAULT_AGENT_PROFILE);
   const [drawSource, setDrawSourceState] = useState<DrawSource>(DEFAULT_DRAW_SOURCE);
@@ -360,6 +363,7 @@ function IdentityScopedReadingProvider({
             setFollowupDrafts(progress?.drafts ?? []);
             setRestoredCapsule(progress?.priorCapsule ?? null);
             setQuestionState(restoredDraft.question);
+            setQuestionOrigin(restoredDraft.questionOrigin);
             setSelectedSpreadState(restoredDraft.selectedSpread);
             setAgentProfileState(restoredDraft.agentProfile);
             setDrawSourceState(restoredDraft.drawSource);
@@ -435,7 +439,7 @@ function IdentityScopedReadingProvider({
         priorCapsule,
       };
       const snapshot = buildReadingDraftSnapshot({
-        requestId, threadId, question, selectedSpread, agentProfile, drawSource, drawnCards,
+        requestId, threadId, question, questionOrigin, selectedSpread, agentProfile, drawSource, drawnCards,
       });
       // Never allow a failed write to bind the next user's content to the previous owner.
       sessionStorage.removeItem(READING_DRAFT_IDENTITY_KEY);
@@ -444,7 +448,7 @@ function IdentityScopedReadingProvider({
     } catch {
       // Storage can be unavailable.
     }
-  }, [agentProfile, drawSource, drawnCards, failure, followupDrafts, identityKey, isHydrated, isLoading, isQuestionlessQuickReading, priorCapsule, question, reading, safetyIntercept, selectedSpread]);
+  }, [agentProfile, drawSource, drawnCards, failure, followupDrafts, identityKey, isHydrated, isLoading, isQuestionlessQuickReading, priorCapsule, question, questionOrigin, reading, safetyIntercept, selectedSpread]);
 
   const persistCompletedReading = useCallback(async (
     nextReading: StructuredReading,
@@ -460,6 +464,7 @@ function IdentityScopedReadingProvider({
       id: canonicalReading.reading_id,
       createdAt: new Date().toISOString(),
       spreadId: selectedSpread.id,
+      questionOrigin,
       drawSource,
       drawnCards: requestDrawnCards,
       reading: canonicalReading,
@@ -537,7 +542,7 @@ function IdentityScopedReadingProvider({
     } finally {
       saveRequest.finish();
     }
-  }, [drawSource, drawnCards, identityKey, isCurrentIdentityRequest, selectedSpread]);
+  }, [drawSource, drawnCards, identityKey, isCurrentIdentityRequest, questionOrigin, selectedSpread]);
 
   const retryHistorySync = useCallback(async () => {
     if (identityKey === "guest") return true;
@@ -605,8 +610,9 @@ function IdentityScopedReadingProvider({
     setIsLoading(false);
   };
 
-  const setQuestion = (value: string) => {
+  const setQuestion = (value: string, origin: QuestionOrigin = "user") => {
     setQuestionState(value);
+    setQuestionOrigin(value.trim() ? origin : undefined);
     clearGeneratedState();
   };
 
@@ -642,6 +648,7 @@ function IdentityScopedReadingProvider({
       return false;
     }
     setQuestionState(dailyQuestion.trim());
+    setQuestionOrigin(undefined);
     setSelectedSpreadState(spread);
     setAgentProfileState(DEFAULT_AGENT_PROFILE);
     setDrawSourceState(DEFAULT_DRAW_SOURCE);
@@ -808,6 +815,7 @@ function IdentityScopedReadingProvider({
       .filter((card): card is DrawnCard => card !== null);
 
     setQuestionState(canonicalEntry.reading.question);
+    setQuestionOrigin(historyQuestionOrigin(canonicalEntry));
     setSelectedSpreadState(spread);
     setAgentProfileState(canonicalEntry.reading.agent_profile);
     setDrawSourceState(canonicalEntry.drawSource ?? DEFAULT_DRAW_SOURCE);
@@ -834,6 +842,7 @@ function IdentityScopedReadingProvider({
     clearGrowthReadingFlow();
     activeThreadIdRef.current = nextContinuitySource.threadId;
     setQuestionState("");
+    setQuestionOrigin(undefined);
     setSelectedSpreadState(DEFAULT_SPREAD);
     setAgentProfileState(DEFAULT_AGENT_PROFILE);
     setDrawSourceState(DEFAULT_DRAW_SOURCE);
@@ -877,6 +886,7 @@ function IdentityScopedReadingProvider({
     clearGeneratedState();
     setContinuitySource(null);
     setQuestionState("");
+    setQuestionOrigin(undefined);
     setSelectedSpreadState(DEFAULT_SPREAD);
     setAgentProfileState(DEFAULT_AGENT_PROFILE);
     setDrawSourceState(DEFAULT_DRAW_SOURCE);
@@ -920,6 +930,7 @@ function IdentityScopedReadingProvider({
     <ReadingContext.Provider
       value={{
         question,
+        questionOrigin,
         selectedSpread,
         agentProfile,
         drawSource,

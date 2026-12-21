@@ -50,17 +50,17 @@ export function getReadingChapterLabels(
 export const LOADING_STAGES = [
   {
     delayMs: 0,
-    title: "正在确认访问与本次牌阵…",
-    detail: "系统会先校验内测访问、额度和抽到的牌位，避免无效请求浪费等待时间。",
+    title: "正在整理牌面线索…",
+    detail: "等一会儿，想想刚才最吸引你的是哪个细节。",
   },
   {
     delayMs: 4500,
-    title: "正在组织牌面线索…",
-    detail: "正在把你的问题、牌阵位置和正逆位整理成可检查的解读上下文。",
+    title: "正在撰写解读…",
+    detail: "解读会结合牌面的位置和方向，回应你此刻关心的事。",
   },
   {
     delayMs: 12000,
-    title: "正在生成并复核边界…",
-    detail: "弱网或模型响应较慢时可能需要更久；如果超时，当前牌阵会保留并允许重试。",
+    title: "这次解读还需要一点时间…",
+    detail: "如果等待超时，可以保留这次牌阵重试。",
   },
 ] as const;

@@ -259,7 +259,7 @@ export async function shareImageFile(file: File): Promise<boolean> {
   try {
     await navigator.share({
       title: BRAND_NAME,
-      text: `灵语塔罗 · 解读由 AI 生成，仅供自我反思。\nhttps://${BRAND.domain}/?utm_source=share&utm_medium=system`,
+      text: `灵语塔罗 · 内容由 AI 生成\nhttps://${BRAND.domain}/?utm_source=share&utm_medium=system`,
       files: [file],
     });
     return true;

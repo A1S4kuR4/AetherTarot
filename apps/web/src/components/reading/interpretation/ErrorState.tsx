@@ -42,14 +42,10 @@ function LocalHint({ drawn }: { drawn: DrawnCard }) {
           alt={drawn.card.name} width={84} height={143} unoptimized
           className={drawn.isReversed ? "rotate-180 rounded-md" : "rounded-md"}
         />
-        <div>
-          <h3 className="font-serif text-xl text-ink">{drawn.card.name} · {drawn.isReversed ? "逆位" : "正位"}</h3>
-          <p className="mt-2 text-sm text-text-muted">本地牌义提示 · 不消耗 AI 额度</p>
-        </div>
+        <h3 className="font-serif text-xl text-ink">{drawn.card.name} · {drawn.isReversed ? "逆位" : "正位"}</h3>
       </div>
       <p>{hint.core}</p>
       <p className="my-3 border-l-2 border-terracotta pl-4 text-terracotta-ink">{hint.action}</p>
-      <p className="text-sm text-text-muted">{hint.boundary}</p>
     </section>
   );
 }

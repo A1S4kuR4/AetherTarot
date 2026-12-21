@@ -11,7 +11,7 @@ export function SharePrompt({ onShare }: SharePromptProps) {
     <section aria-label="分享这次解读" className="border-t border-paper-border/60 pt-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <p className="max-w-[30rem] text-sm leading-relaxed text-text-muted">
-          生成一张分享卡——牌阵卡不含你的问题，摘要卡可带走完整解读。
+          先预览分享卡，再决定是否保存或发送。
         </p>
         <button
           type="button"

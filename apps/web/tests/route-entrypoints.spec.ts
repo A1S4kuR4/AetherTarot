@@ -114,6 +114,70 @@ test("a custom ritual question stays in its tab when opening the privacy notice"
   await expect(input).toHaveValue(question);
 });
 
+for (const path of ["/", "/new"]) {
+  test(`${path} mirror keeps privacy reachable before AI and shows the correct identity's quota`, async ({ page }) => {
+    const guestLimit = process.env.AETHERTAROT_READING_DAILY_LIMIT_PER_ANONYMOUS_IP ?? "5";
+    const userLimit = process.env.AETHERTAROT_READING_DAILY_LIMIT_PER_USER ?? "10";
+    const account = { user: { id: "demo-account", email: "demo@example.test" }, expires: "2099-01-01T00:00:00.000Z" };
+    let signedIn = false;
+    let generations = 0;
+    await page.route("**/api/auth/session", (route) => route.fulfill({ json: signedIn ? account : null }));
+    await page.route("**/api/readings", (route) => route.fulfill({ json: { readings: [] } }));
+    await page.route("**/api/reading", (route) => {
+      generations++;
+      return route.abort();
+    });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.setViewportSize({ width: 390, height: 844 });
+    const question = "我想怎样安排这一周的阅读？";
+    const input = page.getByPlaceholder("今天，你想向内心询问什么？");
+    const mirror = page.getByRole("dialog", { name: "当下之镜" });
+    const trigger = path === "/"
+      ? page.getByRole("button", { name: "抽一张当下之镜" })
+      : page.getByTestId("new-reading-mobile-actions").getByRole("button", { name: "当下之镜 →" });
+    const title = mirror.getByRole("heading", { level: 2 });
+    const link = mirror.getByRole("link", { name: "使用与隐私说明" });
+    const open = async () => {
+      await page.goto(path, domReady);
+      if (path === "/new") {
+        const quota = page.locator(".new-reading-quota-note");
+        await expect(quota).toContainText(signedIn ? `普通账号每日最多 ${userLimit} 次` : `游客每日最多 ${guestLimit} 次`);
+        await expect(quota.getByRole("link", { name: "使用与隐私说明" })).toHaveAttribute("href", "/privacy");
+        await input.fill(question);
+      }
+      await trigger.click();
+      await mirror.getByRole("button", { name: "翻开牌面", exact: true }).click();
+      await expect(title).toBeFocused();
+      await expect(link).toHaveAttribute("href", "/privacy");
+    };
+    await open();
+    await expect(mirror).toContainText(`继续解读将使用 1 次 AI 额度，游客每日最多 ${guestLimit} 次。`);
+    const card = await title.innerText();
+    const orientation = await mirror.getByText(/UPRIGHT|REVERSED/).innerText();
+    await page.keyboard.press("Tab");
+    await expect(link).toBeFocused();
+    const popup = page.waitForEvent("popup");
+    await page.keyboard.press("Enter");
+    const privacy = await popup;
+    await expect(privacy).toHaveURL("/privacy");
+    expect(await privacy.evaluate(() => window.opener === null && document.referrer === "")).toBe(true);
+    await privacy.close();
+    await page.bringToFront();
+    await expect(link).toBeFocused();
+    await expect(title).toHaveText(card);
+    await expect(mirror).toContainText(orientation);
+    await page.keyboard.press("Escape");
+    await expect(trigger).toBeFocused();
+    if (path === "/new") await expect(input).toHaveValue(question);
+
+    signedIn = true;
+    await open();
+    await expect(mirror).toContainText("普通账号每次初读使用 1 次 AI 额度。");
+    await expect(mirror).not.toContainText("游客");
+    expect(generations).toBe(0);
+  });
+}
+
 test("the unused share card review path does not expose a public preview", async ({ page }) => {
   const response = await page.goto("/share-card-review", domReady);
   expect(response?.status()).toBe(404);

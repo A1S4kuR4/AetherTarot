@@ -71,6 +71,7 @@ docs/*
 !docs/10-product/
 docs/10-product/*
 !docs/10-product/promo-upgrade-checklist.md
+!docs/10-product/sprint-4-reading-copy.md
 !docs/20-domain/
 docs/20-domain/*
 !docs/20-domain/reading-contract.md

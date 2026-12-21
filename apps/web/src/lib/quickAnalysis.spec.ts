@@ -19,17 +19,17 @@ describe("当下之镜", () => {
       for (const isReversed of [false, true]) {
         const result = read(card.name, isReversed);
         const label = `${card.name}（${isReversed ? "逆位" : "正位"}）`;
-        expect(result.core.startsWith(label)).toBe(true);
-        const observation = result.core.slice(label.length).trim();
+        expect(result.core, label).not.toContain(label);
+        const observation = result.core.trim();
         expect(observation.length, label).toBeGreaterThan(15);
         expect(observation, label).not.toContain("先停一会儿，看看这张牌上");
         expect(result.action.length, label).toBeGreaterThan(10);
         expect(result.keywords).toEqual(
           (isReversed ? card.reversedKeywords : card.uprightKeywords).slice(0, 3),
         );
-        expect(result.boundary).toContain("反思");
+        expect(result).not.toHaveProperty("boundary");
         expect(observation + result.action, label).not.toMatch(
-          /能呼应|紧绷或失衡|的卡点上|命中注定|一定会|必然会|你必须|undefined/,
+          /能呼应|紧绷或失衡|的卡点上|命中注定|一定会|必然会|你必须|仅供自我反思|无法预测未来|undefined/,
         );
         actions.add(result.action);
         observations.add(observation);

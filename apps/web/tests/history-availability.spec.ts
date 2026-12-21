@@ -47,5 +47,6 @@ for (const [path, empty] of [
     await page.evaluate((key) => localStorage.setItem(key, "[]"), guestKey);
     await page.getByRole("button", { name: "重新读取" }).click();
     await expect(page.getByText(empty)).toBeVisible();
+    await expect(page.getByText(guestNotice)).toHaveCount(0);
   });
 }

@@ -19,7 +19,7 @@ export function SingleCardAnalysisSection({
     drawnCard.isReversed
       ? drawnCard.card.reversedKeywords
       : drawnCard.card.uprightKeywords
-  ).slice(0, 3);
+  ).filter((keyword) => keyword.trim()).slice(0, 3);
 
   return (
     <section id="reading-cards" className="reading-card scroll-mt-32 space-y-5">
@@ -34,7 +34,7 @@ export function SingleCardAnalysisSection({
         whileInView={{ opacity: 1, y: 0 }}
         viewport={{ once: true, margin: "-50px" }}
         transition={{ duration: 0.6, ease: "easeOut" }}
-        className="rounded-2xl border border-paper-border bg-paper p-5"
+        className="border-t border-paper-border pt-6"
       >
         <div className="flex flex-col gap-6 md:flex-row md:items-start">
           <div className="mx-auto w-[140px] shrink-0 overflow-hidden rounded-card-md border border-paper-border shadow-sm md:mx-0 md:w-[180px]">
@@ -64,44 +64,14 @@ export function SingleCardAnalysisSection({
               </h3>
               <p className="text-sm text-text-muted">{readingCard.english_name}</p>
             </div>
-            <div className="grid gap-4 md:grid-cols-2">
-              <div className="border-l-2 border-paper-border pl-4">
-                <h4 className="font-sans text-[10px] font-medium uppercase tracking-wider text-text-muted opacity-80">
-                  看到什么
-                </h4>
-                <p className="mt-2 font-sans text-sm leading-relaxed text-text-body">
-                  {readingCard.name}（{readingCard.orientation === "reversed" ? "逆位" : "正位"}）
-                </p>
-                {evidenceKeywords.length > 0 ? (
-                  <div className="mt-2 flex flex-wrap gap-1.5">
-                    {evidenceKeywords.map((keyword) => (
-                      <span
-                        key={keyword}
-                        className="rounded-full border border-paper-border bg-paper px-2 py-1 font-sans text-[11px] text-text-muted"
-                      >
-                        {keyword}
-                      </span>
-                    ))}
-                  </div>
-                ) : null}
-              </div>
-              <div className="border-l-2 border-terracotta/20 pl-4">
-                <h4 className="font-sans text-[10px] font-medium uppercase tracking-wider text-text-muted opacity-80">
-                  它代表着…
-                </h4>
-                <p className="mt-2 font-sans text-sm leading-relaxed text-text-body">
-                  {readingCard.position_meaning}
-                </p>
-              </div>
-            </div>
-            <div className="border-l-2 border-terracotta/40 bg-terracotta/5 py-3 pl-4 pr-3">
-              <h4 className="mb-2 font-sans text-[10px] font-medium uppercase tracking-wider text-terracotta opacity-80">
-                这意味着什么
-              </h4>
-              <p className="font-serif text-base italic leading-[1.8] text-ink">
-                {readingCard.interpretation}
+            {evidenceKeywords.length > 0 && (
+              <p className="font-serif text-sm leading-relaxed text-text-muted">
+                {evidenceKeywords.join(" · ")}
               </p>
-            </div>
+            )}
+            <p className="whitespace-pre-line font-serif text-lg leading-[1.85] text-text-body">
+              {readingCard.interpretation}
+            </p>
           </div>
         </div>
       </motion.article>

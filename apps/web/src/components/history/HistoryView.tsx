@@ -4,10 +4,10 @@ import { useMemo } from "react";
 
 import { useRouter } from "next/navigation";
 import { getAllSpreads } from "@aethertarot/domain-tarot";
-import { AI_NOTICE } from "@/lib/brand";
 import { HISTORY_THUMBNAIL } from "@/constants";
 import { HistoryStatus } from "./HistoryStatus";
 import { useReading } from "@/context/ReadingContext";
+import { historyQuestionLabel } from "@/lib/question-origin";
 import LegacyIcon from "@/components/ui/LegacyIcon";
 import CardImage from "@/components/ui/CardImage";
 
@@ -140,7 +140,7 @@ export default function HistoryView() {
                     </h3>
 
                     <p className="line-clamp-2 text-sm italic leading-relaxed text-text-muted">
-                      {`"${historyEntry.reading.question}"`}
+                      {historyQuestionLabel(historyEntry, true)}
                     </p>
 
                     <div className="mt-3 flex flex-wrap gap-1.5">
@@ -157,7 +157,6 @@ export default function HistoryView() {
                     <p className="mt-3 line-clamp-2 text-sm leading-relaxed text-text-body">
                       {historyEntry.reading.synthesis}
                     </p>
-                    <p className="mt-1 text-xs text-text-muted">{AI_NOTICE}</p>
 
                     <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:flex-wrap">
                       <button

@@ -230,6 +230,7 @@ export interface ReadingHistoryEntry {
   id: string;
   createdAt: string;
   spreadId: string;
+  questionOrigin?: "user" | "system";
   drawSource?: DrawSource;
   drawnCards: ReadingRequestCardInput[];
   reading: StructuredReading;

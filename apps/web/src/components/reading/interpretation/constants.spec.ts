@@ -18,7 +18,6 @@ describe("reading chapter labels", () => {
   it("closes gaps when optional sections are absent", () => {
     const ids: ReadingSectionId[] = [
       "reading-spread",
-      "reading-quick",
       "reading-cards",
       "reading-synthesis",
       "reading-evidence",
@@ -28,6 +27,7 @@ describe("reading chapter labels", () => {
 
     const labels = getReadingChapterLabels(ids);
 
-    expect(ids.map((id) => labels[id])).toEqual(["I", "II", "III", "IV", "V", "VI", "VII"]);
+    expect(labels["reading-quick"]).toBeUndefined();
+    expect(ids.map((id) => labels[id])).toEqual(["I", "II", "III", "IV", "V", "VI"]);
   });
 });
