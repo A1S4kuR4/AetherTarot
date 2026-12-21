@@ -391,6 +391,27 @@ test.describe("share card feature", () => {
       return data.split("iTXtAIGC").length - 1;
     });
     expect(noticeCount).toBe(1);
+
+    // Sample bare paper above the sunburst. A clipped WebKit shadow used to
+    // leave a hard edge 52 output pixels to the right of the single card.
+    const edgeContrast = await preview.evaluate(async (element) => {
+      const png = element as HTMLImageElement;
+      await png.decode();
+      const sheet = document.querySelector('[data-testid="reading-share-card"]')!;
+      const bounds = sheet.getBoundingClientRect();
+      const face = sheet.querySelector('[data-testid="share-card-face"]')!.getBoundingClientRect();
+      const scale = png.naturalWidth / bounds.width;
+      const right = Math.round((face.right - bounds.left) * scale);
+      const y = Math.round((face.top + face.height * 0.1 - bounds.top) * scale);
+      const canvas = document.createElement("canvas");
+      canvas.width = 40;
+      canvas.height = 1;
+      const context = canvas.getContext("2d")!;
+      context.drawImage(png, right + 38, y, 40, 1, 0, 0, 40, 1);
+      const { data } = context.getImageData(0, 0, 40, 1);
+      return Math.abs(data[0] - data[39 * 4]);
+    });
+    expect(edgeContrast).toBeLessThan(12);
   });
 
   test("keeps a labelled summary when fonts fail, cancels without saving and falls back on share failure", async ({ page }) => {

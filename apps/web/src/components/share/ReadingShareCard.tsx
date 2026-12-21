@@ -88,8 +88,11 @@ function CardFace({ card, width }: { card: ShareCardItem; width: number }) {
   const url = getRevealCardImageUrl(card.imageUrl);
   return (
     <div
+      data-testid="share-card-face"
       className={cn(
         "relative shrink-0 overflow-hidden bg-paper-muted shadow-[0_8px_18px_rgba(51,37,16,0.18)]",
+        // WebKit can clip a box shadow into a solid strip in an SVG foreignObject.
+        "supports-[-webkit-nbsp-mode:space]:shadow-none supports-[-webkit-nbsp-mode:space]:drop-shadow-[0_8px_9px_rgba(51,37,16,0.18)]",
         card.isMajor && "ring-1 ring-[#af854d]/65",
       )}
       style={{ width, height: Math.round(width * 1.7), borderRadius: Math.round(width * 0.055) }}
