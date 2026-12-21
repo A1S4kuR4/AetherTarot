@@ -163,8 +163,38 @@ async function assertShareCardLayout(
   expect(cardBox).not.toBeNull();
   expect(footerBox).not.toBeNull();
   await expect(cardItems).toHaveCount(cardCount);
+  const notice = footer.getByTestId("share-ai-notice");
+  await expect(notice).toHaveText("AI 生成");
+  await expect(notice).toHaveAccessibleName(mode === "summary" ? "解读由 AI 生成" : "主题由 AI 生成");
+  const type = await card.evaluate((sheet) => {
+    const label = sheet.querySelector<HTMLElement>('[data-testid="share-ai-notice"]')!;
+    const title = sheet.querySelector<HTMLElement>('[data-testid="share-card-title"]')!;
+    return {
+      label: parseFloat(getComputedStyle(label).fontSize),
+      widthRatio: label.getBoundingClientRect().width / sheet.getBoundingClientRect().width,
+      heightRatio: label.getBoundingClientRect().height / sheet.getBoundingClientRect().width,
+      title: parseFloat(getComputedStyle(title).fontSize),
+      minimum: Math.min(sheet.clientWidth, sheet.clientHeight) * 0.05,
+      fits: label.getBoundingClientRect().right <= sheet.getBoundingClientRect().right
+        && sheet.scrollHeight <= sheet.clientHeight && sheet.scrollWidth <= sheet.clientWidth,
+    };
+  });
+  expect(type.label).toBeGreaterThanOrEqual(type.minimum);
+  expect(type.label).toBeLessThan(type.title);
+  expect(type.widthRatio).toBeLessThan(0.22);
+  await expect(notice).toHaveCSS("transform", "none");
+  expect(type.heightRatio).toBeGreaterThanOrEqual(0.05);
+  expect(type.fits).toBe(true);
 
   if (cardBox && footerBox) {
+    const masthead = await card.locator("header").boundingBox();
+    const title = await card.getByTestId("share-card-title").boundingBox();
+    const topics = await card.getByTestId("reading-share-themes").boundingBox();
+    const textBox = mode === "summary"
+      ? await card.getByTestId("reading-share-summary").boundingBox()
+      : null;
+    expect(title!.y).toBeGreaterThanOrEqual(masthead!.y + masthead!.height - 1);
+    expect(topics!.y + topics!.height).toBeLessThanOrEqual((textBox ?? footerBox).y + 1);
     expect(footerBox.x).toBeGreaterThanOrEqual(cardBox.x - 1);
     expect(footerBox.x + footerBox.width).toBeLessThanOrEqual(
       cardBox.x + cardBox.width + 1,
@@ -181,9 +211,9 @@ async function assertShareCardLayout(
         expect(itemBox.x + itemBox.width).toBeLessThanOrEqual(
           cardBox.x + cardBox.width + 1,
         );
-        expect(itemBox.y).toBeGreaterThanOrEqual(cardBox.y - 1);
+        expect(itemBox.y).toBeGreaterThanOrEqual(masthead!.y + masthead!.height - 1);
         expect(itemBox.y + itemBox.height).toBeLessThanOrEqual(
-          footerBox.y + 1,
+          (textBox ?? footerBox).y + 1,
         );
       }
     }
@@ -385,7 +415,8 @@ test.describe("share card feature", () => {
     const dialog = page.getByRole("dialog", { name: "分享这张解读" });
     await dialog.getByRole("button", { name: "解读摘要卡" }).click();
     await dialog.getByRole("checkbox", { name: /我明白图片将包含/ }).check();
-    await expect(dialog.getByTestId("share-ai-notice")).toHaveText("解读由 AI 生成");
+    await expect(dialog.getByTestId("share-ai-notice")).toHaveText("AI 生成");
+    await expect(dialog.getByTestId("share-ai-notice")).toHaveAccessibleName("解读由 AI 生成");
     await expect(dialog.getByTestId("reading-share-summary")).toContainText("…");
     await dialog.getByRole("button", { name: "生成图片" }).click();
     const preview = dialog.getByAltText("分享卡预览");
@@ -425,7 +456,8 @@ test.describe("share card feature", () => {
     await card.scrollIntoViewIfNeeded();
     await expect(card).toBeVisible();
     const notice = card.getByTestId("share-ai-notice");
-    await expect(notice).toHaveText("主题由 AI 生成");
+    await expect(notice).toHaveText("AI 生成");
+    await expect(notice).toHaveAccessibleName("主题由 AI 生成");
     await expect(card).not.toContainText(reading.question);
     await expect(card).not.toContainText(reading.synthesis);
     expect(await notice.evaluate((el) => parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(30);
